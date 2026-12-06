@@ -2,6 +2,13 @@
 **/*.rs.bk
 *.pdb
 
+# Arastirma notlari (repoda tutulmuyor, yerelde kalir)
+ARASTIRMA_NOTLARI.md
+
+# Derleme/paketleme ciktilari
+/dist/
+/pack/
+
 # Yerel calisma/cikti
 /cwb-work/
 *.iso
