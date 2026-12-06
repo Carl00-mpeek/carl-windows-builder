@@ -1,0 +1,137 @@
+//! ISO mount/cikarma, calisma kopyasi ve install.wim hazirligi.
+
+use crate::dism;
+use crate::util;
+use anyhow::{anyhow, Context, Result};
+use std::path::{Path, PathBuf};
+
+/// Calisma klasorleri.
+pub struct WorkDirs {
+    pub root: PathBuf,
+    pub iso_extract: PathBuf,
+    pub mnt: PathBuf,
+    pub scratch: PathBuf,
+    pub out: PathBuf,
+}
+
+impl WorkDirs {
+    pub fn create(root: &Path) -> Result<Self> {
+        let w = WorkDirs {
+            root: root.to_path_buf(),
+            iso_extract: root.join("iso"),
+            mnt: root.join("mnt"),
+            scratch: root.join("scratch"),
+            out: root.join("out"),
+        };
+        for d in [&w.root, &w.iso_extract, &w.mnt, &w.scratch, &w.out] {
+            util::ensure_dir(d)?;
+        }
+        Ok(w)
+    }
+
+    pub fn sources(&self) -> PathBuf {
+        self.iso_extract.join("sources")
+    }
+}
+
+/// ISO'yu mount eder ve surucu harfini (ornegin "E:") dondurur.
+pub fn mount_iso(iso: &Path) -> Result<String> {
+    let script = format!(
+        "$img = Mount-DiskImage -ImagePath '{}' -PassThru; ($img | Get-Volume).DriveLetter",
+        iso.display()
+    );
+    let letter = util::powershell(&script)?;
+    let letter = letter.trim();
+    if letter.is_empty() {
+        return Err(anyhow!("ISO mount edildi ama surucu harfi okunamadi"));
+    }
+    Ok(format!("{letter}:"))
+}
+
+/// ISO'yu ayirir.
+pub fn dismount_iso(iso: &Path) -> Result<()> {
+    let script = format!(
+        "Dismount-DiskImage -ImagePath '{}' | Out-Null",
+        iso.display()
+    );
+    util::powershell(&script)?;
+    Ok(())
+}
+
+/// ISO icerigini calisma klasorune kopyalar (robocopy) ve salt-okunur bayragi kaldirir.
+pub fn extract_iso(drive: &str, dest: &Path) -> Result<()> {
+    util::ensure_dir(dest)?;
+    let src = format!("{drive}\\");
+    // robocopy cikis kodu 0-7 basari, >=8 hata.
+    let out = util::capture(
+        "robocopy",
+        &[
+            &src,
+            &dest.to_string_lossy(),
+            "/E",
+            "/NFL",
+            "/NDL",
+            "/NJH",
+            "/NJS",
+            "/NP",
+            "/R:1",
+            "/W:1",
+        ],
+    )?;
+    let code = out.status.code().unwrap_or(16);
+    if code >= 8 {
+        return Err(anyhow!("robocopy ISO kopyalama hatasi (kod {code})"));
+    }
+    // Salt-okunuru kaldir.
+    let _ = util::capture(
+        "attrib",
+        &["-r", "/s", "/d", &format!("{}\\*", dest.display())],
+    );
+    Ok(())
+}
+
+/// sources klasorunde install.wim/esd bulur; esd ise secili index'i wim'e cevirir.
+/// Donus: (mount edilecek wim yolu, mount index'i).
+pub fn prepare_install_wim(sources: &Path, index: u32, scratch: &Path) -> Result<(PathBuf, u32)> {
+    let wim = sources.join("install.wim");
+    let esd = sources.join("install.esd");
+    if wim.exists() {
+        return Ok((wim, index));
+    }
+    if esd.exists() {
+        util::step("install.esd bulundu; secili edition WIM'e cevriliyor...");
+        let new_wim = sources.join("install.wim");
+        dism::esd_to_wim(&esd, index, &new_wim)?;
+        // ESD'yi kaldir; artik WIM kullanilacak (tek index -> index 1).
+        let _ = std::fs::remove_file(&esd);
+        let _ = scratch; // ayni imzayi koru
+        return Ok((new_wim, 1));
+    }
+    Err(anyhow!(
+        "sources klasorunde install.wim veya install.esd bulunamadi: {}",
+        sources.display()
+    ))
+}
+
+/// Tek edition birakmak icin: secili index'i yeni wim'e export edip orijinalin yerine koyar.
+pub fn keep_single_edition(wim: &Path, index: u32, scratch: &Path) -> Result<()> {
+    let tmp = scratch.join("install_single.wim");
+    if tmp.exists() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    dism::export_image(wim, index, &tmp, "max")?;
+    std::fs::rename(&tmp, wim).with_context(|| "Tek-edition WIM yerine konamadi")?;
+    Ok(())
+}
+
+/// Build sonrasi install.wim'i export ile yeniden sikistirir (bitmis mount uzerinde).
+pub fn recompress(wim: &Path, scratch: &Path, compress: &str) -> Result<()> {
+    let tmp = scratch.join("install_final.wim");
+    if tmp.exists() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    // Tek index varsayimi (keep_single_edition sonrasi index 1).
+    dism::export_image(wim, 1, &tmp, compress)?;
+    std::fs::rename(&tmp, wim).with_context(|| "Yeniden sikistirilan WIM yerine konamadi")?;
+    Ok(())
+}

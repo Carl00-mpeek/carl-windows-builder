@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "title": "Gizlilik / tanilama verisi (telemetri) ayarlari",
+  "items": [
+    {
+      "id": "tel.policies",
+      "name": "Tanilama verisi politikalari (AllowTelemetry=0 vb.)",
+      "category": "Politika",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Microsoft'un belgeledigi tanilama verisi politikalari. Home/Pro'da AllowTelemetry=0 fiilen 'Required' gibi davranir.",
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableOneSettingsDownloads", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowDeviceNameInTelemetry", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "name": "AllowTelemetry", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true,
+      "reverseNote": "Politika degerlerini sil."
+    },
+    {
+      "id": "tel.limitwin11",
+      "name": "Tanilama gunlugu/dump sinirlamasi (Win11)",
+      "category": "Politika",
+      "risk": "safe",
+      "defaultSelected": true,
+      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDiagnosticLogCollection", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDumpCollection", "kind": "DWORD", "value": 1 }
+      ]
+    },
+    {
+      "id": "tel.diagtrack",
+      "name": "DiagTrack servisi + AutoLogger",
+      "category": "Servis",
+      "risk": "low",
+      "defaultSelected": true,
+      "description": "Connected User Experiences and Telemetry servisini devre disi birakir ve ETW AutoLogger oturumunu kapatir.",
+      "breaksIfRemoved": ["Tanilama Veri Goruntuleyici verisi", "OneSettings tabanli ozellik deneyleri"],
+      "actions": [
+        { "type": "service_set", "service": "DiagTrack", "start": 4 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true,
+      "reverseNote": "Start degerini yedekten geri yukle."
+    },
+    {
+      "id": "tel.dmwappush",
+      "name": "dmwappushservice servisi",
+      "category": "Servis",
+      "risk": "low",
+      "defaultSelected": true,
+      "description": "WAP push yonlendirme servisi (Intune/MDM kullanmiyorsan guvenli).",
+      "actions": [ { "type": "service_set", "service": "dmwappushservice", "start": 4 } ]
+    },
+    {
+      "id": "tel.appcompat",
+      "name": "Uyumluluk Degerlendiricisi (Compatibility Appraiser)",
+      "category": "Gorev",
+      "risk": "low",
+      "defaultSelected": true,
+      "description": "CompatTelRunner uygulama/surucu envanteri cikarip gonderir. Gorevleri silinir, politikalar yazilir.",
+      "breaksIfRemoved": ["Windows 11 uygunluk degerlendirmesi"],
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "AITEnable", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInventory", "kind": "DWORD", "value": 1 },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\StartupAppTask" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\PcaPatchDbTask" }
+      ],
+      "reversible": true,
+      "reverseNote": "Gorevleri XML yedeginden iceri aktar, politikalari sil."
+    },
+    {
+      "id": "tel.ceip",
+      "name": "CEIP (Musteri Deneyimi Gelistirme Programi) gorevleri",
+      "category": "Gorev",
+      "risk": "low",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\SQMClient\\Windows", "name": "CEIPEnable", "kind": "DWORD", "value": 0 },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask" }
+      ]
+    },
+    {
+      "id": "tel.wer",
+      "name": "Windows Error Reporting (WER)",
+      "category": "Servis",
+      "risk": "low",
+      "defaultSelected": true,
+      "description": "Cokme raporlarinin Microsoft'a gonderimini kapatir.",
+      "breaksIfRemoved": ["Cevrimici hata raporu gonderimi"],
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "kind": "DWORD", "value": 1 },
+        { "type": "service_set", "service": "WerSvc", "start": 4 },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting" }
+      ]
+    },
+    {
+      "id": "tel.devicecensus",
+      "name": "Device Census gorevi",
+      "category": "Gorev",
+      "risk": "low",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Device Information\\Device" }
+      ]
+    },
+    {
+      "id": "tel.feedback",
+      "name": "Feedback / SIUF gorevleri",
+      "category": "Gorev",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload" }
+      ]
+    },
+    {
+      "id": "tel.advertising",
+      "name": "Reklam kimligi (Advertising ID) kapat",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AdvertisingInfo", "name": "DisabledByGroupPolicy", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "name": "Enabled", "kind": "DWORD", "value": 0 }
+      ]
+    },
+    {
+      "id": "tel.activityfeed",
+      "name": "Etkinlik gecmisi (Activity Feed) kapat",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "EnableActivityFeed", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "PublishUserActivities", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "UploadUserActivities", "kind": "DWORD", "value": 0 }
+      ]
+    },
+    {
+      "id": "tel.tailored",
+      "name": "Ozel deneyimler / tailored experiences kapat",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableTailoredExperiencesWithDiagnosticData", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "name": "TailoredExperiencesWithDiagnosticDataEnabled", "kind": "DWORD", "value": 0 }
+      ]
+    },
+    {
+      "id": "tel.contentdelivery",
+      "name": "Sessiz uygulama kurulumu / onerilen icerik kapat",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "ContentDeliveryManager: Candy Crush/TikTok gibi uygulamalarin sessizce yeniden kurulmasini engeller.",
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338388Enabled", "kind": "DWORD", "value": 0 }
+      ]
+    },
+    {
+      "id": "tel.input",
+      "name": "Giris kisisellestirme / konusma verisi toplama kapat",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitInkCollection", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitTextCollection", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore", "name": "HarvestContacts", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Input\\TIPC", "name": "Enabled", "kind": "DWORD", "value": 0 }
+      ]
+    },
+    {
+      "id": "tel.edge",
+      "name": "Microsoft Edge tanilama/metrik politikalari",
+      "category": "Edge",
+      "risk": "safe",
+      "defaultSelected": false,
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "MetricsReportingEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "DiagnosticData", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "PersonalizationReportingEnabled", "kind": "DWORD", "value": 0 }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "recommended",
+      "name": "Onerilen",
+      "select": [
+        "tel.policies", "tel.limitwin11", "tel.diagtrack", "tel.dmwappush",
+        "tel.appcompat", "tel.ceip", "tel.wer", "tel.devicecensus",
+        "tel.feedback", "tel.advertising", "tel.activityfeed", "tel.tailored",
+        "tel.contentdelivery", "tel.input"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "title": "Gereksiz uygulamalar / ozellikler katalogu",
+  "items": [
+    {
+      "id": "appx.bingnews",
+      "name": "Microsoft Haberler (Bing News)",
+      "category": "Haber ve Bing",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Haberler uygulamasi.",
+      "actions": [
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.BingNews" },
+        { "type": "deprovision", "packageFamilyName": "Microsoft.BingNews_8wekyb3d8bbwe" }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.bingweather",
+      "name": "Hava Durumu (Bing Weather)",
+      "category": "Haber ve Bing",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.BingWeather" } ]
+    },
+    {
+      "id": "appx.gethelp",
+      "name": "Yardim Al (Get Help)",
+      "category": "Yardim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.GetHelp" } ]
+    },
+    {
+      "id": "appx.getstarted",
+      "name": "Ipuclari (Get Started / Tips)",
+      "category": "Yardim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Getstarted" } ]
+    },
+    {
+      "id": "appx.officehub",
+      "name": "Office Hub (reklam/baslatici)",
+      "category": "Office",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftOfficeHub" } ]
+    },
+    {
+      "id": "appx.solitaire",
+      "name": "Microsoft Solitaire Collection",
+      "category": "Oyun",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftSolitaireCollection" } ]
+    },
+    {
+      "id": "appx.stickynotes",
+      "name": "Yapiskan Notlar (Sticky Notes)",
+      "category": "Uretkenlik",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Bazi kullanicilar kullanir.",
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftStickyNotes" } ]
+    },
+    {
+      "id": "appx.todos",
+      "name": "Microsoft To Do",
+      "category": "Uretkenlik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Todos" } ]
+    },
+    {
+      "id": "appx.powerautomate",
+      "name": "Power Automate Desktop",
+      "category": "Uretkenlik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.PowerAutomateDesktop" } ]
+    },
+    {
+      "id": "appx.feedbackhub",
+      "name": "Geri Bildirim Merkezi (Feedback Hub)",
+      "category": "Telemetri",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Geri bildirim/tanilama gonderimi.",
+      "breaksIfRemoved": ["Win+F geri bildirim kisayolu"],
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsFeedbackHub" } ]
+    },
+    {
+      "id": "appx.maps",
+      "name": "Windows Haritalar",
+      "category": "Harita",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsMaps" } ]
+    },
+    {
+      "id": "appx.yourphone",
+      "name": "Telefon Baglantisi (Phone Link)",
+      "category": "Telefon",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.YourPhone" } ]
+    },
+    {
+      "id": "appx.cortana",
+      "name": "Cortana",
+      "category": "Asistan",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.549981C3F5F10" } ]
+    },
+    {
+      "id": "appx.3dviewer",
+      "name": "3D Viewer / Mixed Reality / 3D Builder / Print3D",
+      "category": "3D/MR",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Microsoft3DViewer" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.MixedReality.Portal" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.3DBuilder" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Print3D" }
+      ]
+    },
+    {
+      "id": "appx.alarms",
+      "name": "Alarmlar ve Saat",
+      "category": "Saat",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsAlarms" } ]
+    },
+    {
+      "id": "appx.soundrecorder",
+      "name": "Ses Kaydedici",
+      "category": "Ses",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsSoundRecorder" } ]
+    },
+    {
+      "id": "appx.zunemusic",
+      "name": "Media Player / Groove (Zune Music)",
+      "category": "Medya",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Win11'de yeni Media Player; kaldirilinca varsayilan muzik oynatici kalmaz.",
+      "breaksIfRemoved": ["Varsayilan muzik oynatici"],
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.ZuneMusic" } ]
+    },
+    {
+      "id": "appx.zunevideo",
+      "name": "Filmler ve TV (Zune Video)",
+      "category": "Medya",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.ZuneVideo" } ]
+    },
+    {
+      "id": "appx.clipchamp",
+      "name": "Clipchamp",
+      "category": "Video",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Clipchamp.Clipchamp" } ]
+    },
+    {
+      "id": "appx.teams",
+      "name": "Teams / Sohbet (Chat)",
+      "category": "Iletisim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [
+        { "type": "appx_remove", "displayNamePrefix": "MicrosoftTeams" },
+        { "type": "appx_remove", "displayNamePrefix": "MSTeams" }
+      ]
+    },
+    {
+      "id": "appx.commsapps",
+      "name": "Posta ve Takvim (eski)",
+      "category": "Posta",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "microsoft.windowscommunicationsapps" } ]
+    },
+    {
+      "id": "appx.devhome",
+      "name": "Dev Home",
+      "category": "Gelistirici",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Windows.DevHome" } ]
+    },
+    {
+      "id": "appx.quickassist",
+      "name": "Quick Assist",
+      "category": "Uzak yardim",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftCorporationII.QuickAssist" } ]
+    },
+    {
+      "id": "appx.family",
+      "name": "Microsoft Family",
+      "category": "Aile",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftCorporationII.MicrosoftFamily" } ]
+    },
+    {
+      "id": "appx.copilot",
+      "name": "Copilot",
+      "category": "Copilot",
+      "risk": "safe",
+      "defaultSelected": true,
+      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Copilot" } ]
+    },
+    {
+      "id": "appx.outlookforwindows",
+      "name": "Yeni Outlook",
+      "category": "Posta",
+      "risk": "safe",
+      "defaultSelected": true,
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.OutlookForWindows" } ]
+    },
+    {
+      "id": "appx.webexperience",
+      "name": "Widgets (Web Experience)",
+      "category": "Widgets",
+      "risk": "low",
+      "defaultSelected": false,
+      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
+      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftWindows.Client.WebExperience" } ]
+    },
+    {
+      "id": "appx.xboxgamebar",
+      "name": "Xbox Game Bar + overlay (Identity haric)",
+      "category": "Xbox",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Game Bar (Win+G) gider. XboxIdentityProvider KORUNUR (Store oyunlari icin).",
+      "breaksIfRemoved": ["Game Bar (Win+G)"],
+      "actions": [
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxGamingOverlay" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxGameOverlay" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxSpeechToTextOverlay" },
+        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Xbox.TCUI" }
+      ]
+    },
+    {
+      "id": "cap.wordpad",
+      "name": "WordPad (capability)",
+      "category": "Capability",
+      "risk": "safe",
+      "defaultSelected": false,
+      "actions": [ { "type": "capability_remove", "name": "Microsoft.Windows.WordPad~~~~0.0.1.0" } ]
+    },
+    {
+      "id": "cap.quickassist",
+      "name": "Quick Assist (capability)",
+      "category": "Capability",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "capability_remove", "name": "App.Support.QuickAssist~~~~0.0.1.0" } ]
+    },
+    {
+      "id": "cap.stepsrecorder",
+      "name": "Steps Recorder (capability)",
+      "category": "Capability",
+      "risk": "safe",
+      "defaultSelected": false,
+      "actions": [ { "type": "capability_remove", "name": "App.StepsRecorder~~~~0.0.1.0" } ]
+    },
+    {
+      "id": "cap.wmp",
+      "name": "Windows Media Player (eski, capability)",
+      "category": "Capability",
+      "risk": "low",
+      "defaultSelected": false,
+      "actions": [ { "type": "capability_remove", "name": "Media.WindowsMediaPlayer~~~~0.0.12.0" } ]
+    },
+    {
+      "id": "feat.smb1",
+      "name": "SMB 1.0 protokolu (guvenlik: kaldir)",
+      "category": "Feature",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Eski/guvensiz SMBv1. Kaldirmak onerilir.",
+      "actions": [ { "type": "feature_disable", "name": "SMB1Protocol", "removePayload": true } ]
+    },
+    {
+      "id": "feat.powershellv2",
+      "name": "Windows PowerShell 2.0 (guvenlik: kaldir)",
+      "category": "Feature",
+      "risk": "safe",
+      "defaultSelected": false,
+      "actions": [ { "type": "feature_disable", "name": "MicrosoftWindowsPowerShellV2Root", "removePayload": true } ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "recommended",
+      "name": "Onerilen",
+      "select": [
+        "appx.bingnews", "appx.bingweather", "appx.gethelp", "appx.getstarted",
+        "appx.officehub", "appx.solitaire", "appx.todos", "appx.powerautomate",
+        "appx.feedbackhub", "appx.maps", "appx.yourphone", "appx.cortana",
+        "appx.3dviewer", "appx.clipchamp", "appx.teams", "appx.devhome",
+        "appx.family", "appx.copilot", "appx.outlookforwindows"
+      ]
+    }
+  ]
+}

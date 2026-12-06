@@ -1,0 +1,136 @@
+//! Build yapilandirmasi (JSON ile). `cwb sample-config` ornek uretir.
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalAccountCfg {
+    pub name: String,
+    #[serde(default)]
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UnattendCfg {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub bypass_hw_check: bool,
+    #[serde(default)]
+    pub bypass_microsoft_account: bool,
+    #[serde(default)]
+    pub local_account: Option<LocalAccountCfg>,
+    #[serde(default = "locale_default")]
+    pub locale: String,
+}
+
+fn locale_default() -> String {
+    "tr-TR".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildConfig {
+    /// Girdi ISO yolu.
+    pub iso_in: PathBuf,
+    /// Cikti ISO yolu.
+    pub out_iso: PathBuf,
+    /// Calisma klasoru (buyuk, SSD onerilir).
+    pub work_dir: PathBuf,
+    /// Kurulacak/islenecek edition index'i.
+    #[serde(default = "one_u32")]
+    pub edition_index: u32,
+    /// Yalnizca secili edition'i birak (diger index'leri at).
+    #[serde(default)]
+    pub keep_single_edition: bool,
+
+    /// Kaldirilacak uygulama/ozellik id'leri (apps katalogu).
+    #[serde(default)]
+    pub remove_apps: Vec<String>,
+    /// Uygulama on ayari kullan ("recommended").
+    #[serde(default)]
+    pub apps_preset: Option<String>,
+
+    /// Uygulanacak telemetri/gizlilik id'leri (telemetry katalogu).
+    #[serde(default)]
+    pub telemetry: Vec<String>,
+    /// Telemetri on ayari kullan ("recommended").
+    #[serde(default)]
+    pub telemetry_preset: Option<String>,
+
+    /// Guncelleme paketleri klasoru (.msu/.cab). Sokumden ONCE eklenir.
+    #[serde(default)]
+    pub updates_dir: Option<PathBuf>,
+
+    /// CarlUI kurucusu (CarlUI-Setup.exe).
+    #[serde(default)]
+    pub carlui_setup: Option<PathBuf>,
+    #[serde(default)]
+    pub carlui_wallpaper: bool,
+
+    /// WinSxS temizligi + ResetBase (yalnizca guncelleme sonrasi).
+    #[serde(default)]
+    pub cleanup_resetbase: bool,
+    /// Yeniden sikistirma: "max" | "recovery" | null.
+    #[serde(default)]
+    pub recompress: Option<String>,
+
+    /// ISO birim etiketi.
+    #[serde(default = "label_default")]
+    pub label: String,
+
+    /// autounattend.xml.
+    #[serde(default)]
+    pub unattend: UnattendCfg,
+}
+
+fn one_u32() -> u32 {
+    1
+}
+fn label_default() -> String {
+    "CWB_WIN".to_string()
+}
+
+impl BuildConfig {
+    pub fn from_file(path: &Path) -> Result<Self> {
+        let s = std::fs::read_to_string(path)
+            .with_context(|| format!("Yapilandirma okunamadi: {}", path.display()))?;
+        serde_json::from_str(&s).context("Yapilandirma JSON cozulemedi")
+    }
+
+    pub fn sample() -> Self {
+        BuildConfig {
+            iso_in: PathBuf::from(r"C:\ISO\Win11_24H2.iso"),
+            out_iso: PathBuf::from(r"C:\ISO\CarlWindows.iso"),
+            work_dir: PathBuf::from(r"C:\cwb-work"),
+            edition_index: 6,
+            keep_single_edition: true,
+            remove_apps: vec![],
+            apps_preset: Some("recommended".to_string()),
+            telemetry: vec![],
+            telemetry_preset: Some("recommended".to_string()),
+            updates_dir: None,
+            carlui_setup: Some(PathBuf::from(
+                r"C:\CarlUI\CarlUI-Setup.exe",
+            )),
+            carlui_wallpaper: false,
+            cleanup_resetbase: true,
+            recompress: Some("max".to_string()),
+            label: "CARL_WIN11".to_string(),
+            unattend: UnattendCfg {
+                enabled: true,
+                bypass_hw_check: false,
+                bypass_microsoft_account: true,
+                local_account: None,
+                locale: "tr-TR".to_string(),
+            },
+        }
+    }
+
+    pub fn write_sample(path: &Path) -> Result<()> {
+        let s = serde_json::to_string_pretty(&Self::sample())?;
+        std::fs::write(path, s)
+            .with_context(|| format!("Ornek yapilandirma yazilamadi: {}", path.display()))?;
+        Ok(())
+    }
+}

@@ -1,0 +1,292 @@
+//! DISM sarmalayici.
+//!
+//! Tasarim karari: WIM bicimini / bilesen deposunu sifirdan yazmak yerine
+//! isletim sisteminin KENDI DISM'ini surer. Iki yol kullanilir:
+//!  - Yapisal veri okuma (edition listesi, provisioned AppX, capability, feature):
+//!    PowerShell DISM cmdlet'leri `ConvertTo-Json` ile; cikti yerellestirilmemis,
+//!    alan adlari sabit (Turkce Windows'ta bile parse edilebilir).
+//!  - Islemler (mount/unmount/remove/add/cleanup/export): `dism.exe` cikis koduyla.
+//!
+//! DISM surum uyumu: host DISM'i imajdan eski olabilir. ADK "Deployment Tools"
+//! DISM'i varsa oncelikli kullanilir (bkz. `dism_exe`).
+
+use crate::util;
+use anyhow::{anyhow, Context, Result};
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+/// Kullanilacak dism.exe yolunu bulur. ADK varsa onu, yoksa sistemdekini.
+pub fn dism_exe() -> String {
+    let adk = r"C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe";
+    if Path::new(adk).exists() {
+        adk.to_string()
+    } else {
+        "dism.exe".to_string()
+    }
+}
+
+fn dism_image_args(mnt: &Path, scratch: Option<&Path>) -> Vec<String> {
+    let mut v = vec![
+        format!("/Image:{}", mnt.display()),
+        "/English".to_string(), // cikti dilini sabitle (operasyonlarda bile log tutarliligi)
+    ];
+    if let Some(s) = scratch {
+        v.push(format!("/ScratchDir:{}", s.display()));
+    }
+    v
+}
+
+/// Bir WIM/ESD dosyasindaki edition/index listesini dondurur.
+#[derive(Debug, Deserialize, Clone)]
+pub struct ImageEntry {
+    #[serde(rename = "ImageIndex")]
+    pub index: u32,
+    #[serde(rename = "ImageName")]
+    pub name: Option<String>,
+    #[serde(rename = "ImageDescription")]
+    pub description: Option<String>,
+}
+
+/// Tek bir index icin ayrintili surum bilgisi.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct ImageDetail {
+    #[serde(rename = "ImageName")]
+    pub name: Option<String>,
+    #[serde(rename = "Version")]
+    pub version: Option<String>,
+    #[serde(rename = "Build")]
+    pub build: Option<serde_json::Value>,
+    #[serde(rename = "SpBuild")]
+    pub sp_build: Option<serde_json::Value>,
+    #[serde(rename = "EditionId")]
+    pub edition_id: Option<String>,
+    #[serde(rename = "InstallationType")]
+    pub installation_type: Option<String>,
+    #[serde(rename = "ProductName")]
+    pub product_name: Option<String>,
+    #[serde(rename = "Architecture")]
+    pub architecture: Option<serde_json::Value>,
+}
+
+/// Provisioned AppX paketi.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct AppxEntry {
+    #[serde(rename = "DisplayName")]
+    pub display_name: Option<String>,
+    #[serde(rename = "PackageName")]
+    pub package_name: Option<String>,
+    #[serde(rename = "Version")]
+    pub version: Option<String>,
+    #[serde(rename = "Architecture")]
+    pub architecture: Option<serde_json::Value>,
+}
+
+/// Capability.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct CapabilityEntry {
+    #[serde(rename = "Name")]
+    pub name: Option<String>,
+    #[serde(rename = "State")]
+    pub state: Option<serde_json::Value>,
+}
+
+/// Optional feature.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct FeatureEntry {
+    #[serde(rename = "FeatureName")]
+    pub name: Option<String>,
+    #[serde(rename = "State")]
+    pub state: Option<serde_json::Value>,
+}
+
+/// JSON ciktisini diziye cevirir: tek nesne de olsa dizi yap.
+fn json_array<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<Vec<T>> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let val: serde_json::Value =
+        serde_json::from_str(raw).context("DISM JSON ciktisi okunamadi")?;
+    let items = match val {
+        serde_json::Value::Array(a) => a,
+        other => vec![other],
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        out.push(serde_json::from_value(it).context("DISM JSON ogesi cozulemedi")?);
+    }
+    Ok(out)
+}
+
+/// WIM/ESD icindeki edition listesini okur.
+pub fn get_editions(wim: &Path) -> Result<Vec<ImageEntry>> {
+    let script = format!(
+        "@(Get-WindowsImage -ImagePath '{}' | Select-Object ImageIndex,ImageName,ImageDescription) | ConvertTo-Json -Depth 3 -Compress",
+        wim.display()
+    );
+    json_array(&util::powershell(&script)?)
+}
+
+/// Belirli bir index icin ayrintili surum bilgisi.
+pub fn get_image_detail(wim: &Path, index: u32) -> Result<ImageDetail> {
+    let script = format!(
+        "Get-WindowsImage -ImagePath '{}' -Index {} | Select-Object ImageName,Version,Build,SpBuild,EditionId,InstallationType,ProductName,Architecture | ConvertTo-Json -Depth 3 -Compress",
+        wim.display(),
+        index
+    );
+    let raw = util::powershell(&script)?;
+    serde_json::from_str(raw.trim()).context("Imaj ayrinti JSON'u cozulemedi")
+}
+
+/// Mount edilmis imajdaki provisioned AppX paketlerini listeler.
+pub fn get_provisioned_appx(mnt: &Path) -> Result<Vec<AppxEntry>> {
+    let script = format!(
+        "@(Get-AppxProvisionedPackage -Path '{}' | Select-Object DisplayName,PackageName,Version,Architecture) | ConvertTo-Json -Depth 3 -Compress",
+        mnt.display()
+    );
+    json_array(&util::powershell(&script)?)
+}
+
+/// Capability listesi.
+#[allow(dead_code)]
+pub fn get_capabilities(mnt: &Path) -> Result<Vec<CapabilityEntry>> {
+    let script = format!(
+        "@(Get-WindowsCapability -Path '{}' | Select-Object Name,State) | ConvertTo-Json -Depth 3 -Compress",
+        mnt.display()
+    );
+    json_array(&util::powershell(&script)?)
+}
+
+/// Optional feature listesi.
+#[allow(dead_code)]
+pub fn get_features(mnt: &Path) -> Result<Vec<FeatureEntry>> {
+    let script = format!(
+        "@(Get-WindowsOptionalFeature -Path '{}' | Select-Object FeatureName,State) | ConvertTo-Json -Depth 3 -Compress",
+        mnt.display()
+    );
+    json_array(&util::powershell(&script)?)
+}
+
+// ---- Islemler (dism.exe cikis koduyla) ----
+
+fn run_dism(args: &[String]) -> Result<()> {
+    let dism = dism_exe();
+    let argref: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    util::info(&format!("dism {}", argref.join(" ")));
+    let code = util::run_streaming(&dism, &argref)?;
+    if code != 0 {
+        return Err(anyhow!(
+            "DISM islemi 0x{code:08X} ({code}) kodu ile basarisiz"
+        ));
+    }
+    Ok(())
+}
+
+/// WIM imajini mount eder.
+pub fn mount(wim: &Path, index: u32, mnt: &Path, scratch: &Path) -> Result<()> {
+    util::ensure_dir(mnt)?;
+    util::ensure_dir(scratch)?;
+    run_dism(&[
+        "/Mount-Image".into(),
+        format!("/ImageFile:{}", wim.display()),
+        format!("/Index:{index}"),
+        format!("/MountDir:{}", mnt.display()),
+        format!("/ScratchDir:{}", scratch.display()),
+    ])
+}
+
+/// Mount edilmis imaji kaydeder (commit) veya atar (discard) ve ayirir.
+pub fn unmount(mnt: &Path, commit: bool) -> Result<()> {
+    let mode = if commit { "/Commit" } else { "/Discard" };
+    run_dism(&[
+        "/Unmount-Image".into(),
+        format!("/MountDir:{}", mnt.display()),
+        mode.into(),
+    ])
+}
+
+/// Provisioned AppX paketini kaldirir (tam PackageName gerekir).
+pub fn remove_provisioned_appx(mnt: &Path, package_name: &str) -> Result<()> {
+    let mut args = dism_image_args(mnt, None);
+    args.push("/Remove-ProvisionedAppxPackage".into());
+    args.push(format!("/PackageName:{package_name}"));
+    run_dism(&args)
+}
+
+/// Capability kaldirir.
+pub fn remove_capability(mnt: &Path, name: &str) -> Result<()> {
+    let mut args = dism_image_args(mnt, None);
+    args.push("/Remove-Capability".into());
+    args.push(format!("/CapabilityName:{name}"));
+    run_dism(&args)
+}
+
+/// Optional feature'i devre disi birakir; remove_payload=true ise payload'i da siler.
+pub fn disable_feature(mnt: &Path, name: &str, remove_payload: bool) -> Result<()> {
+    let mut args = dism_image_args(mnt, None);
+    args.push("/Disable-Feature".into());
+    args.push(format!("/FeatureName:{name}"));
+    if remove_payload {
+        args.push("/Remove".into());
+    }
+    run_dism(&args)
+}
+
+/// .msu/.cab paketi ekler (guncelleme entegrasyonu).
+pub fn add_package(mnt: &Path, package: &Path, scratch: &Path) -> Result<()> {
+    let mut args = dism_image_args(mnt, Some(scratch));
+    args.push("/Add-Package".into());
+    args.push(format!("/PackagePath:{}", package.display()));
+    run_dism(&args)
+}
+
+/// WinSxS temizligi + ResetBase (yalnizca tum guncellemeler eklendikten SONRA).
+pub fn cleanup_resetbase(mnt: &Path, scratch: &Path) -> Result<()> {
+    let mut args = dism_image_args(mnt, Some(scratch));
+    args.push("/Cleanup-Image".into());
+    args.push("/StartComponentCleanup".into());
+    args.push("/ResetBase".into());
+    run_dism(&args)
+}
+
+/// Imaji disa aktarir (yeniden sikistirma). compress: "max" | "fast" | "recovery".
+pub fn export_image(src_wim: &Path, src_index: u32, dst_wim: &Path, compress: &str) -> Result<()> {
+    run_dism(&[
+        "/Export-Image".into(),
+        format!("/SourceImageFile:{}", src_wim.display()),
+        format!("/SourceIndex:{src_index}"),
+        format!("/DestinationImageFile:{}", dst_wim.display()),
+        format!("/Compress:{compress}"),
+        "/CheckIntegrity".into(),
+    ])
+}
+
+/// Yarim kalmis mount noktalarini temizler (kesinti sonrasi kurtarma).
+pub fn cleanup_mountpoints() -> Result<()> {
+    run_dism(&["/Cleanup-Mountpoints".into()])
+}
+
+/// ESD'yi (veya tek index'i) WIM'e export eder; mount edilebilir hale getirir.
+pub fn esd_to_wim(esd: &Path, index: u32, dst_wim: &Path) -> Result<()> {
+    export_image(esd, index, dst_wim, "max")
+}
+
+/// ADK DISM bulundu mu bilgisini dondurur (uyari amacli).
+pub fn using_adk_dism() -> bool {
+    dism_exe().contains("Assessment and Deployment Kit")
+}
+
+/// Verilen yolun mevcut bir mount noktasi gibi gorunup gorunmedigini kaba kontrol.
+#[allow(dead_code)]
+pub fn mount_dir_looks_mounted(mnt: &Path) -> bool {
+    mnt.join("Windows").join("System32").exists()
+}
+
+#[allow(dead_code)]
+pub fn as_pathbuf(s: &str) -> PathBuf {
+    PathBuf::from(s)
+}

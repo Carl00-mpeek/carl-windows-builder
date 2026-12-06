@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+*.pdb
+
+# Yerel calisma/cikti
+/cwb-work/
+*.iso
+plan.json
+restore.json
+build.json
+build.*.json
