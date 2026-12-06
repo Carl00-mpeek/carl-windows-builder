@@ -12,7 +12,7 @@
 
 use crate::util;
 use anyhow::{anyhow, Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Kullanilacak dism.exe yolunu bulur. ADK varsa onu, yoksa sistemdekini.
@@ -37,7 +37,7 @@ fn dism_image_args(mnt: &Path, scratch: Option<&Path>) -> Vec<String> {
 }
 
 /// Bir WIM/ESD dosyasindaki edition/index listesini dondurur.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ImageEntry {
     #[serde(rename = "ImageIndex")]
     pub index: u32,
@@ -81,26 +81,6 @@ pub struct AppxEntry {
     pub version: Option<String>,
     #[serde(rename = "Architecture")]
     pub architecture: Option<serde_json::Value>,
-}
-
-/// Capability.
-#[allow(dead_code)]
-#[derive(Debug, Deserialize, Clone)]
-pub struct CapabilityEntry {
-    #[serde(rename = "Name")]
-    pub name: Option<String>,
-    #[serde(rename = "State")]
-    pub state: Option<serde_json::Value>,
-}
-
-/// Optional feature.
-#[allow(dead_code)]
-#[derive(Debug, Deserialize, Clone)]
-pub struct FeatureEntry {
-    #[serde(rename = "FeatureName")]
-    pub name: Option<String>,
-    #[serde(rename = "State")]
-    pub state: Option<serde_json::Value>,
 }
 
 /// JSON ciktisini diziye cevirir: tek nesne de olsa dizi yap.
@@ -151,21 +131,19 @@ pub fn get_provisioned_appx(mnt: &Path) -> Result<Vec<AppxEntry>> {
     json_array(&util::powershell(&script)?)
 }
 
-/// Capability listesi.
-#[allow(dead_code)]
-pub fn get_capabilities(mnt: &Path) -> Result<Vec<CapabilityEntry>> {
+/// Imajda kurulu capability adlari. -LimitAccess: Windows Update'e sorma.
+pub fn installed_capabilities(mnt: &Path) -> Result<Vec<String>> {
     let script = format!(
-        "@(Get-WindowsCapability -Path '{}' | Select-Object Name,State) | ConvertTo-Json -Depth 3 -Compress",
+        "@(Get-WindowsCapability -Path '{}' -LimitAccess | Where-Object {{ [string]$_.State -in 'Installed','InstallPending' }} | ForEach-Object {{ $_.Name }}) | ConvertTo-Json -Compress",
         mnt.display()
     );
     json_array(&util::powershell(&script)?)
 }
 
-/// Optional feature listesi.
-#[allow(dead_code)]
-pub fn get_features(mnt: &Path) -> Result<Vec<FeatureEntry>> {
+/// Dosyalari imajda duran optional feature adlari (kapali olsa da).
+pub fn present_features(mnt: &Path) -> Result<Vec<String>> {
     let script = format!(
-        "@(Get-WindowsOptionalFeature -Path '{}' | Select-Object FeatureName,State) | ConvertTo-Json -Depth 3 -Compress",
+        "@(Get-WindowsOptionalFeature -Path '{}' | Where-Object {{ [string]$_.State -ne 'DisabledWithPayloadRemoved' }} | ForEach-Object {{ $_.FeatureName }}) | ConvertTo-Json -Compress",
         mnt.display()
     );
     json_array(&util::powershell(&script)?)

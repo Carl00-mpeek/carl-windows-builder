@@ -29,16 +29,17 @@ impl Risk {
     }
     pub fn label_tr(self) -> &'static str {
         match self {
-            Risk::Safe => "guvenli",
-            Risk::Low => "dusuk",
+            Risk::Safe => "güvenli",
+            Risk::Low => "düşük",
             Risk::Medium => "orta",
-            Risk::High => "yuksek",
-            Risk::Never => "KILITLI",
+            Risk::High => "yüksek",
+            Risk::Never => "KİLİTLİ",
         }
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppliesTo {
     #[serde(default = "default_true")]
     pub win10: bool,
@@ -48,6 +49,19 @@ pub struct AppliesTo {
     pub min_build: Option<u32>,
     #[serde(default)]
     pub max_build: Option<u32>,
+}
+
+// Elle yazildi: turetilen Default win10/win11'i false yapar ve appliesTo'su
+// olmayan her oge sessizce atlanirdi.
+impl Default for AppliesTo {
+    fn default() -> Self {
+        AppliesTo {
+            win10: true,
+            win11: true,
+            min_build: None,
+            max_build: None,
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -116,10 +130,13 @@ pub enum Action {
     /// Servis Start tipini ayarla.
     #[serde(rename = "service_set")]
     ServiceSet { service: String, start: u32 },
+    /// Servis kaydini tamamen sil (yalnizca guard.rs izin listesindekiler).
+    #[serde(rename = "service_delete")]
+    ServiceDelete { service: String },
     /// Zamanlanmis gorevi (XML dosyasi + TaskCache) sil.
     #[serde(rename = "task_delete")]
     TaskDelete { path: String },
-    /// Dosyayi (imaj icinde goreli yol) sil. takeown/icacls gerekebilir.
+    /// Dosya ya da klasoru (imaj icinde goreli yol) sil. takeown/icacls gerekebilir.
     #[serde(rename = "file_delete")]
     FileDelete { path: String },
     /// "Deprovisioned" anahtari ekle (feature update'te geri gelmesini engeller).
@@ -147,6 +164,10 @@ pub struct Item {
     pub breaks_if_removed: Vec<String>,
     #[serde(default)]
     pub actions: Vec<Action>,
+    /// Doluysa oge yalnizca kapatilmaz, "Kaldır" da secilebilir: once `actions`,
+    /// sonra bunlar uygulanir.
+    #[serde(default, rename = "removeActions")]
+    pub remove_actions: Vec<Action>,
     #[serde(default = "default_true")]
     pub reversible: bool,
     #[serde(default, rename = "reverseNote")]
@@ -170,6 +191,9 @@ pub struct Catalog {
     pub items: Vec<Item>,
     #[serde(default)]
     pub presets: Vec<Preset>,
+    /// Sistemi bozacagi icin guard.rs tarafindan cikarilan islemler.
+    #[serde(skip)]
+    pub blocked: Vec<String>,
 }
 
 fn one() -> u32 {
@@ -208,9 +232,32 @@ pub const BUILTIN_TELEMETRY: &str = include_str!("../catalogs/telemetry.json");
 /// Once `catalogs/<name>` dosyasini, yoksa gomulu surumu yukler.
 pub fn load_catalog(name: &str, builtin: &str, base_dir: &Path) -> Result<Catalog> {
     let file = base_dir.join("catalogs").join(name);
-    if file.exists() {
-        Catalog::from_file(&file)
+    let mut cat = if file.exists() {
+        Catalog::from_file(&file)?
     } else {
-        Catalog::from_str(builtin)
+        Catalog::from_str(builtin)?
+    };
+    crate::guard::clean(&mut cat);
+    Ok(cat)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_without_applies_to_match_every_windows() {
+        let cat = Catalog::from_str(BUILTIN_APPS).unwrap();
+        let news = cat.find("appx.bingnews").unwrap();
+        assert!(news.applies_to.matches(false, 19045));
+        assert!(news.applies_to.matches(true, 26100));
+    }
+
+    #[test]
+    fn min_build_is_read_from_json() {
+        let cat = Catalog::from_str(BUILTIN_TELEMETRY).unwrap();
+        let item = cat.find("tel.limitwin11").unwrap();
+        assert_eq!(item.applies_to.min_build, Some(22000));
+        assert!(!item.applies_to.matches(false, 19045));
     }
 }

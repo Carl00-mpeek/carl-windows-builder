@@ -1,9 +1,10 @@
+<img src="assets/logo.svg" width="96" alt="Carl Windows Builder logosu">
+
 # Carl Windows Builder (cwb)
 
 Stok bir Windows 10/11 ISO'sundan özelleştirilmiş, önyüklenebilir bir ISO üreten
-komut satırı aracı. Rust ile yazılmıştır.
+araç: pencereli arayüz ve komut satırı. Rust ile yazılmıştır.
 
-> Araştırma ve tasarım notları: [ARASTIRMA_NOTLARI.md](ARASTIRMA_NOTLARI.md)
 
 ## Tasarım kararı
 
@@ -30,9 +31,13 @@ Yapar:
 - WinSxS temizliği (`/StartComponentCleanup /ResetBase`) ve yeniden sıkıştırma
 - Dry-run (hiçbir değişiklik yapmadan plan üretme) ve `plan.json` raporu
 
-**Yapmaz (bilinçli olarak kapsam dışı):** Windows Defender'ı veya güvenlik
-güncellemelerini kapatma/silme. Bunlar sistemin güvenlik korumalarını devre dışı
-bıraktığı için araca eklenmemiştir.
+- İsteğe bağlı: Windows Update, Defender ve OneDrive'ı kapatma ya da kaldırma. Hazır
+  seçimlerin hiçbiri bunlara dokunmaz, tek tek seçilmeleri gerekir.
+
+**Sistemi bozan işlemler engellenir:** `src/guard.rs`, kataloglardaki her işlemi yüklerken
+denetler. Çekirdek servisleri kapatan, Store/çalışma zamanı paketlerini kaldıran ya da izin
+listesinde olmayan bir servisi veya dosyayı silen işlemler listeden çıkarılır. `catalogs/`
+klasörüne elle konan kataloglar da aynı denetimden geçer.
 
 ## Önkoşullar
 
@@ -44,6 +49,10 @@ bıraktığı için araca eklenmemiştir.
   imajı tararsa çok yavaşlar / hive kilitlenebilir).
 
 ## Kullanım
+
+`cwb.exe` dosyasını çift tıklayarak (ya da argümansız çalıştırarak) pencereli
+arayüzü açabilirsiniz: ISO'yu seçin, uygulamaları ve sistem ayarlarını açıp kapatın,
+"ISO oluştur"a basın. Aynı işlemler komut satırından:
 
 ```powershell
 # ISO içindeki edition'ları listele
@@ -81,6 +90,7 @@ cwb cleanup
 | `keep_single_edition` | Yalnızca o edition'ı bırak (ISO küçülür) |
 | `apps_preset` / `remove_apps` | `"recommended"` ön ayarı ve/veya tek tek id'ler |
 | `telemetry_preset` / `telemetry` | Aynı mantık, gizlilik kataloğu |
+| `purge` | Kapatmakla kalmayıp silinecek öğeler, örn. `"sys.defender"` |
 | `updates_dir` | `.msu/.cab` paketleri klasörü (sökümden önce eklenir) |
 | `carlui_setup` | `CarlUI-Setup.exe` yolu |
 | `cleanup_resetbase` / `recompress` | WinSxS temizliği ve `"max"`/`"recovery"` sıkıştırma |
@@ -101,6 +111,7 @@ Güncelleme neden önce? Bileşenler söküldükten sonra LCU kurulumu bozulabil
 `catalogs/apps.json` ve `catalogs/telemetry.json` binary'ye gömülüdür; aynı adla
 `catalogs/` klasöründe bir dosya varsa o önceliklidir. Her öğe: `id`, `risk`
 (`safe`/`low`/`medium`/`high`/`never`), `appliesTo` (win10/win11/build), `actions`,
+`removeActions` (varsa öğe kapatılabildiği gibi kaldırılabilir de),
 `reversible`. `never` öğeler seçilemez (sistem için gerekli).
 
 ## Durum / sınırlamalar

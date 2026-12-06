@@ -1,8 +1,12 @@
 //! Ortak yardimcilar: surec calistirma, yonetici kontrolu, gunlukleme.
 
 use anyhow::{anyhow, Context, Result};
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+
+/// Alt surec icin konsol penceresi acma (arayuzde siyah pencere yanip sonmesin).
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Bir komutu calistirir, cikisini (stdout) UTF-8 (kayipli) olarak dondurur.
 /// Cikis kodu 0 degilse hata dondurur ve stderr'i ekler.
@@ -26,6 +30,7 @@ pub fn capture(program: &str, args: &[&str]) -> Result<Output> {
     Command::new(program)
         .args(args)
         .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .with_context(|| format!("'{program}' baslatilamadi"))
 }
@@ -44,6 +49,7 @@ pub fn run_streaming(program: &str, args: &[&str]) -> Result<i32> {
 /// PowerShell komutu calistirir ve stdout dondurur. -NoProfile ile hizli baslar.
 /// Cikti JSON ise UTF-8'dir (Out-String degil, dogrudan ConvertTo-Json kullanilmali).
 pub fn powershell(script: &str) -> Result<String> {
+    let script = format!("[Console]::OutputEncoding = [Text.Encoding]::UTF8; {script}");
     run(
         "powershell.exe",
         &[
@@ -52,9 +58,43 @@ pub fn powershell(script: &str) -> Result<String> {
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            script,
+            &script,
         ],
     )
+}
+
+/// Yolu tek tirnakli PowerShell metni icin kacislar.
+pub fn ps_escape(path: &Path) -> String {
+    path.display().to_string().replace('\'', "''")
+}
+
+/// Arayuzu yonetici izni isteyerek, verilen profille yeniden baslatir.
+pub fn relaunch_elevated(profile: &Path) -> Result<()> {
+    let exe = ps_escape(&std::env::current_exe()?);
+    powershell(&format!(
+        "$ErrorActionPreference='Stop'; Start-Process -FilePath '{exe}' -Verb RunAs -ArgumentList 'gui --handover \"{}\"'",
+        ps_escape(profile)
+    ))
+    .map_err(|_| anyhow!("Yönetici olarak açılamadı (izin verilmedi)."))?;
+    Ok(())
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    fn FreeConsole() -> i32;
+}
+
+/// Cift tiklamayla acilan konsol yalnizca bize aitse kapatir. Kullanicinin
+/// kendi terminalinden baslatildiysa dokunmaz.
+pub fn detach_own_console() {
+    let mut pids = [0u32; 2];
+    // SAFETY: tampon gecerli ve boyutu dogru; FreeConsole parametre almaz.
+    unsafe {
+        if GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) == 1 {
+            FreeConsole();
+        }
+    }
 }
 
 /// Islemin yonetici (elevated) olup olmadigini kontrol eder.

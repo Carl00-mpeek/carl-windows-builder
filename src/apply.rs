@@ -10,9 +10,18 @@ use std::path::{Path, PathBuf};
 
 pub struct Applier<'a> {
     pub mnt: PathBuf,
+    /// DISM ayni dosyalari acar: her DISM cagrisindan once birakilir, kayit
+    /// islemleri gerektiginde yeniden yukler.
     pub hives: &'a mut OfflineHives,
     pub appx: Vec<AppxEntry>,
     pub dry_run: bool,
+    /// Ilk gerektiginde imajdan okunur.
+    capabilities: Option<Vec<String>>,
+    features: Option<Vec<String>>,
+}
+
+fn contains(list: &Option<Vec<String>>, name: &str) -> bool {
+    list.iter().flatten().any(|n| n.eq_ignore_ascii_case(name))
 }
 
 impl<'a> Applier<'a> {
@@ -27,14 +36,18 @@ impl<'a> Applier<'a> {
             hives,
             appx,
             dry_run,
+            capabilities: None,
+            features: None,
         }
     }
 
-    /// Bir ogenin tum islemlerini uygular ve rapora yazar.
-    pub fn apply_item(&mut self, item: &Item, report: &mut Report) {
+    /// Bir ogenin islemlerini uygular ve rapora yazar. `purge`: kapatmakla
+    /// kalma, oge destekliyorsa imajdan da sil.
+    pub fn apply_item(&mut self, item: &Item, purge: bool, report: &mut Report) {
         let mut details: Vec<String> = Vec::new();
         let mut failed = false;
-        for action in &item.actions {
+        let extra: &[Action] = if purge { &item.remove_actions } else { &[] };
+        for action in item.actions.iter().chain(extra) {
             match self.apply_action(action) {
                 Ok(d) => details.push(d),
                 Err(e) => {
@@ -60,6 +73,13 @@ impl<'a> Applier<'a> {
             } => self.appx_remove(display_name_prefix),
             Action::CapabilityRemove { name } => {
                 let d = format!("capability kaldir: {name}");
+                self.hives.unload_all()?;
+                if self.capabilities.is_none() {
+                    self.capabilities = Some(dism::installed_capabilities(&self.mnt)?);
+                }
+                if !contains(&self.capabilities, name) {
+                    return Ok(format!("capability {name}: imajda yok (atlandi)"));
+                }
                 if !self.dry_run {
                     dism::remove_capability(&self.mnt, name)?;
                 }
@@ -70,6 +90,13 @@ impl<'a> Applier<'a> {
                 remove_payload,
             } => {
                 let d = format!("feature devre disi: {name} (payload sil={remove_payload})");
+                self.hives.unload_all()?;
+                if self.features.is_none() {
+                    self.features = Some(dism::present_features(&self.mnt)?);
+                }
+                if !contains(&self.features, name) {
+                    return Ok(format!("feature {name}: imajda yok (atlandi)"));
+                }
                 if !self.dry_run {
                     dism::disable_feature(&self.mnt, name, *remove_payload)?;
                 }
@@ -100,10 +127,23 @@ impl<'a> Applier<'a> {
             }
             Action::ServiceSet { service, start } => {
                 let d = format!("servis {service} Start={start}");
+                // Olmayan servis icin yazmak bozuk bir servis kaydi yaratirdi.
+                if !self.hives.service_exists(service) {
+                    return Ok(format!("servis {service}: imajda yok (atlandi)"));
+                }
                 if !self.dry_run {
                     self.hives.set_service_start(service, *start)?;
                 }
                 Ok(d)
+            }
+            Action::ServiceDelete { service } => {
+                if !self.hives.service_exists(service) {
+                    return Ok(format!("servis {service}: imajda yok (atlandi)"));
+                }
+                if !self.dry_run {
+                    self.hives.delete_service(service)?;
+                }
+                Ok(format!("servis sil: {service}"))
             }
             Action::TaskDelete { path } => self.task_delete(path),
             Action::FileDelete { path } => self.file_delete(path),
@@ -178,6 +218,7 @@ impl<'a> Applier<'a> {
         }
         let d = format!("appx kaldir: {prefix} -> {} paket", matches.len());
         if !self.dry_run {
+            self.hives.unload_all()?;
             for pkg in &matches {
                 dism::remove_provisioned_appx(&self.mnt, pkg)?;
             }
@@ -195,13 +236,17 @@ impl<'a> Applier<'a> {
         if self.dry_run {
             return Ok(d);
         }
+        self.hives.load(Hive::Software)?;
         // GUID'i oku (varsa Tasks altindakini de sil).
         if let Some(id) = self.hives.read_value(Hive::Software, &tree_key, "Id") {
             let id = id.trim();
             if !id.is_empty() {
-                let tasks_key =
-                    format!(r"Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tasks\{id}");
-                self.hives.delete_key(Hive::Software, &tasks_key)?;
+                for list in ["Tasks", "Boot", "Logon", "Maintenance", "Plain"] {
+                    let key = format!(
+                        r"Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\{list}\{id}"
+                    );
+                    self.hives.delete_key(Hive::Software, &key)?;
+                }
             }
         }
         self.hives.delete_key(Hive::Software, &tree_key)?;
@@ -218,7 +263,7 @@ impl<'a> Applier<'a> {
         Ok(d)
     }
 
-    /// Imaj icindeki bir dosyayi siler (takeown/icacls ile). GERI ALINAMAZ.
+    /// Imaj icindeki bir dosya ya da klasoru siler (takeown/icacls ile). GERI ALINAMAZ.
     fn file_delete(&mut self, rel_path: &str) -> Result<String> {
         let full = self.mnt.join(rel_path.replace('\\', "/"));
         let d = format!("dosya sil: {rel_path}");
@@ -229,9 +274,20 @@ impl<'a> Applier<'a> {
             return Ok(format!("{d} (yok, atlandi)"));
         }
         let full_s = full.to_string_lossy().to_string();
-        let _ = util::capture("takeown", &["/f", &full_s, "/a"]);
-        let _ = util::capture("icacls", &[&full_s, "/grant", "*S-1-5-32-544:F", "/c"]);
-        std::fs::remove_file(&full).map_err(|e| anyhow!("Dosya silinemedi ({rel_path}): {e}"))?;
+        let mut own = vec!["/f", &full_s, "/a"];
+        let mut grant = vec![&full_s, "/grant", "*S-1-5-32-544:F", "/c"];
+        if full.is_dir() {
+            own.push("/r");
+            grant.push("/t");
+        }
+        let _ = util::capture("takeown", &own);
+        let _ = util::capture("icacls", &grant);
+        let removed = if full.is_dir() {
+            std::fs::remove_dir_all(&full)
+        } else {
+            std::fs::remove_file(&full)
+        };
+        removed.map_err(|e| anyhow!("Silinemedi ({rel_path}): {e}"))?;
         Ok(d)
     }
 }

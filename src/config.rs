@@ -58,6 +58,10 @@ pub struct BuildConfig {
     #[serde(default)]
     pub telemetry_preset: Option<String>,
 
+    /// Kapatmakla kalmayip imajdan da silinecek oge id'leri (telemetry katalogu).
+    #[serde(default)]
+    pub purge: Vec<String>,
+
     /// Guncelleme paketleri klasoru (.msu/.cab). Sokumden ONCE eklenir.
     #[serde(default)]
     pub updates_dir: Option<PathBuf>,
@@ -109,6 +113,7 @@ impl BuildConfig {
             apps_preset: Some("recommended".to_string()),
             telemetry: vec![],
             telemetry_preset: Some("recommended".to_string()),
+            purge: vec![],
             updates_dir: None,
             carlui_setup: Some(PathBuf::from(
                 r"C:\CarlUI\CarlUI-Setup.exe",
@@ -127,10 +132,13 @@ impl BuildConfig {
         }
     }
 
-    pub fn write_sample(path: &Path) -> Result<()> {
-        let s = serde_json::to_string_pretty(&Self::sample())?;
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let s = serde_json::to_string_pretty(self)?;
         std::fs::write(path, s)
-            .with_context(|| format!("Ornek yapilandirma yazilamadi: {}", path.display()))?;
-        Ok(())
+            .with_context(|| format!("Yapilandirma yazilamadi: {}", path.display()))
+    }
+
+    pub fn write_sample(path: &Path) -> Result<()> {
+        Self::sample().save(path)
     }
 }

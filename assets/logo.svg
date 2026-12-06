@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Carl Windows Builder">
+  <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+    <stop stop-color="rgb(112,182,248)"/>
+    <stop offset="1" stop-color="rgb(24,104,190)"/>
+  </linearGradient>
+  <rect x="8" y="8" width="240" height="240" rx="62" fill="url(#g)"/>
+  <g transform="translate(120 136)" fill="#fff">
+    <path d="M5.5 -20.27V-73.8A74 74 0 0 1 73.8 -5.5H20.27A21 21 0 0 0 5.5 -20.27Z" transform="translate(18 -18)"/>
+    <path d="M5.5 -20.27V-73.8A74 74 0 0 1 73.8 -5.5H20.27A21 21 0 0 0 5.5 -20.27Z" transform="rotate(90)"/>
+    <path d="M5.5 -20.27V-73.8A74 74 0 0 1 73.8 -5.5H20.27A21 21 0 0 0 5.5 -20.27Z" transform="rotate(180)"/>
+    <path d="M5.5 -20.27V-73.8A74 74 0 0 1 73.8 -5.5H20.27A21 21 0 0 0 5.5 -20.27Z" transform="rotate(270)"/>
+  </g>
+</svg>

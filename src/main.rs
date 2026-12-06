@@ -2,17 +2,20 @@
 //! ISO ureten komut satiri araci.
 //!
 //! Kapsam: debloat (uygulama/capability/feature kaldirma), gizlilik/telemetri
-//! politikalari, guncelleme entegrasyonu, CarlUI ekleme, autounattend ve ISO
-//! uretimi. Windows Defender'i veya guvenlik guncellemelerini kapatma/silme
-//! KAPSAM DISIDIR (sistem guvenlik korumalarini zayiflattigi icin).
+//! politikalari, istege bagli Update/Defender/OneDrive kapatma ya da kaldirma,
+//! guncelleme entegrasyonu, CarlUI ekleme, autounattend ve ISO uretimi. Sistemi
+//! bozacak islemler guard.rs tarafindan engellenir.
 
 mod apply;
 mod carlui;
 mod catalog;
 mod config;
 mod dism;
+mod guard;
+mod gui;
 mod image;
 mod iso;
+mod look;
 mod plan;
 mod registry;
 mod updates;
@@ -40,12 +43,21 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Arayuzu ac (argumansiz calistirmakla ayni).
+    Gui {
+        /// Bu profili yukle ve dosyayi sil (yonetici olarak yeniden acilista).
+        #[arg(long, hide = true)]
+        handover: Option<PathBuf>,
+    },
     /// ISO/WIM icindeki edition listesini goster.
     Editions {
         #[arg(long)]
         iso: Option<PathBuf>,
         #[arg(long)]
         wim: Option<PathBuf>,
+        /// Listeyi JSON olarak yaz.
+        #[arg(long)]
+        json: bool,
     },
     /// Secili index icin surum bilgisi.
     Inspect {
@@ -85,9 +97,17 @@ fn main() {
 }
 
 fn real_main() -> Result<()> {
-    let cli = Cli::parse();
-    match cli.cmd {
-        Cmd::Editions { iso, wim } => cmd_editions(iso, wim),
+    // Argumansiz (cift tiklama): yardim yazip aninda kapanmak yerine arayuzu ac.
+    if std::env::args_os().len() <= 1 {
+        return gui::run(None);
+    }
+    execute(Cli::parse().cmd)
+}
+
+fn execute(cmd: Cmd) -> Result<()> {
+    match cmd {
+        Cmd::Gui { handover } => gui::run(handover),
+        Cmd::Editions { iso, wim, json } => cmd_editions(iso, wim, json),
         Cmd::Inspect { iso, wim, index } => cmd_inspect(iso, wim, index),
         Cmd::Apps => cmd_print_catalog("apps.json", catalog::BUILTIN_APPS),
         Cmd::Telemetry => cmd_print_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY),
@@ -127,13 +147,17 @@ fn resolve_wim(iso: Option<PathBuf>, wim: Option<PathBuf>) -> Result<(PathBuf, O
     Err(anyhow!("--iso veya --wim belirtilmeli"))
 }
 
-fn cmd_editions(iso: Option<PathBuf>, wim: Option<PathBuf>) -> Result<()> {
+fn cmd_editions(iso: Option<PathBuf>, wim: Option<PathBuf>, json: bool) -> Result<()> {
     let (w, iso_to_dismount) = resolve_wim(iso, wim)?;
     let res = dism::get_editions(&w);
     if let Some(iso) = iso_to_dismount {
         let _ = image::dismount_iso(&iso);
     }
     let editions = res?;
+    if json {
+        println!("{}", serde_json::to_string(&editions)?);
+        return Ok(());
+    }
     println!("Index  Ad");
     println!("-----  --");
     for e in editions {
@@ -230,6 +254,14 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     if !cfg.iso_in.exists() {
         return Err(anyhow!("Girdi ISO bulunamadi: {}", cfg.iso_in.display()));
     }
+    if let (Ok(a), Ok(b)) = (cfg.iso_in.canonicalize(), cfg.out_iso.canonicalize()) {
+        if a == b {
+            return Err(anyhow!(
+                "Cikti ISO, orijinal ISO ile ayni dosya olamaz: {}",
+                cfg.out_iso.display()
+            ));
+        }
+    }
     if dism::using_adk_dism() {
         util::ok("ADK DISM bulundu (surum uyumu icin iyi).");
     } else {
@@ -243,7 +275,17 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     let apps_cat = catalog::load_catalog("apps.json", catalog::BUILTIN_APPS, &base)?;
     let tel_cat = catalog::load_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY, &base)?;
     let app_ids = resolve_ids(&apps_cat, &cfg.remove_apps, &cfg.apps_preset);
-    let tel_ids = resolve_ids(&tel_cat, &cfg.telemetry, &cfg.telemetry_preset);
+    let mut tel_ids = resolve_ids(&tel_cat, &cfg.telemetry, &cfg.telemetry_preset);
+    for id in &cfg.purge {
+        if !tel_ids.contains(id) {
+            tel_ids.push(id.clone());
+        }
+    }
+    for why in apps_cat.blocked.iter().chain(&tel_cat.blocked) {
+        util::warn(&format!(
+            "Sistemi bozacagi icin katalogdan cikarildi: {why}"
+        ));
+    }
 
     // --- Calisma klasorleri ---
     let work = image::WorkDirs::create(&cfg.work_dir)?;
@@ -367,13 +409,22 @@ fn build_inner(
             &mut applier,
             apps_cat,
             app_ids,
+            &[],
             is_win11,
             build,
             &mut report,
         );
 
         util::step("Telemetri / gizlilik ayarlari");
-        apply_selected(&mut applier, tel_cat, tel_ids, is_win11, build, &mut report);
+        apply_selected(
+            &mut applier,
+            tel_cat,
+            tel_ids,
+            &cfg.purge,
+            is_win11,
+            build,
+            &mut report,
+        );
 
         // Applier (ve &mut hives borrow'u) burada biter.
         drop(applier);
@@ -495,6 +546,7 @@ fn apply_selected(
     applier: &mut apply::Applier,
     cat: &catalog::Catalog,
     ids: &[String],
+    purge: &[String],
     is_win11: bool,
     build: u32,
     report: &mut plan::Report,
@@ -521,7 +573,7 @@ fn apply_selected(
                     continue;
                 }
                 util::info(&format!("  - {} ({})", item.name, item.risk.label_tr()));
-                applier.apply_item(item, report);
+                applier.apply_item(item, purge.contains(id), report);
             }
         }
     }
@@ -533,6 +585,11 @@ fn finish_report(report: &mut plan::Report, out_dir: &Path) {
         util::warn(&format!("Plan kaydedilemedi: {e}"));
     } else {
         util::ok(&format!("Plan/rapor: {}", path.display()));
+    }
+    for s in &report.steps {
+        if s.status == plan::Status::Failed {
+            util::warn(&format!("Basarisiz: {} - {}", s.description, s.detail));
+        }
     }
     let (done, failed, skipped, planned) = report.counts();
     println!("\nOzet: {done} yapildi, {failed} hata, {skipped} atlandi, {planned} planlandi.");

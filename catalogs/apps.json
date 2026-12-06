@@ -1,17 +1,87 @@
 {
   "schemaVersion": 1,
-  "title": "Gereksiz uygulamalar / ozellikler katalogu",
+  "title": "Gereksiz uygulamalar / özellikler kataloğu",
   "items": [
+    {
+      "id": "sys.edge",
+      "name": "Microsoft Edge",
+      "category": "Tarayıcı",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows ile gelen tarayıcı. İmajdan silinir.\n\nKurulumdan sonra bilgisayarda tarayıcı olmaz: başka bir tarayıcının kurulum dosyasını USB belleğe koy. Windows Update ileride Edge'i geri getirebilir.\n\nWebView2 silinmez, çünkü başka programlar onu kullanır.",
+      "breaksIfRemoved": [
+        "bağlantıların açılması (başka tarayıcı kurulana kadar)",
+        "Windows içindeki yalnızca Edge ile açılan yardım ve arama bağlantıları"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MicrosoftEdge.Stable"
+        },
+        {
+          "type": "service_delete",
+          "service": "MicrosoftEdgeElevationService"
+        },
+        {
+          "type": "file_delete",
+          "path": "Program Files (x86)\\Microsoft\\Edge"
+        },
+        {
+          "type": "file_delete",
+          "path": "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk"
+        },
+        {
+          "type": "file_delete",
+          "path": "Users\\Public\\Desktop\\Microsoft Edge.lnk"
+        },
+        {
+          "type": "reg_delete_key",
+          "hive": "SOFTWARE",
+          "key": "WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge"
+        },
+        {
+          "type": "reg_delete_key",
+          "hive": "SOFTWARE",
+          "key": "WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"
+        },
+        {
+          "type": "reg_delete_key",
+          "hive": "SOFTWARE",
+          "key": "WOW6432Node\\Microsoft\\EdgeUpdate\\ClientState\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"
+        },
+        {
+          "type": "reg_delete_key",
+          "hive": "SOFTWARE",
+          "key": "Microsoft\\Active Setup\\Installed Components\\{9459C573-B17A-45AE-9F64-1857B5D58CEE}"
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Microsoft\\EdgeUpdate",
+          "name": "DoNotUpdateToEdgeWithChromium",
+          "kind": "DWORD",
+          "value": 1
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Microsoft'un sitesinden tekrar kurulabilir."
+    },
     {
       "id": "appx.bingnews",
       "name": "Microsoft Haberler (Bing News)",
       "category": "Haber ve Bing",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "Haberler uygulamasi.",
+      "description": "Haber akışı gösteren uygulama. Store'dan yeniden kurulabilir.",
       "actions": [
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.BingNews" },
-        { "type": "deprovision", "packageFamilyName": "Microsoft.BingNews_8wekyb3d8bbwe" }
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.BingNews"
+        },
+        {
+          "type": "deprovision",
+          "packageFamilyName": "Microsoft.BingNews_8wekyb3d8bbwe"
+        }
       ],
       "reversible": true,
       "reverseNote": "Store'dan tekrar kurulabilir."
@@ -22,31 +92,106 @@
       "category": "Haber ve Bing",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.BingWeather" } ]
+      "description": "Hava durumu uygulaması. Store'dan yeniden kurulabilir.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.BingWeather"
+        }
+      ]
+    },
+    {
+      "id": "appx.bingsearch",
+      "name": "Bing Arama",
+      "category": "Haber ve Bing",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Arama kutusuna web sonuçlarını getiren paket.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.BingSearch"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.startexperiences",
+      "name": "Microsoft Start",
+      "category": "Haber ve Bing",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Widget'lardaki haber akışını sağlar.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.StartExperiencesApp"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
     },
     {
       "id": "appx.gethelp",
-      "name": "Yardim Al (Get Help)",
-      "category": "Yardim",
-      "risk": "safe",
-      "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.GetHelp" } ]
+      "name": "Yardım Al (Get Help)",
+      "category": "Yardım",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Microsoft destek uygulaması. Windows 11'de ağ, ses ve yazıcı sorun gidericileri bu uygulamayla açılır.",
+      "breaksIfRemoved": [
+        "Windows 11 sorun gidericileri"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.GetHelp"
+        }
+      ]
     },
     {
       "id": "appx.getstarted",
-      "name": "Ipuclari (Get Started / Tips)",
-      "category": "Yardim",
+      "name": "İpuçları (Get Started / Tips)",
+      "category": "Yardım",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Getstarted" } ]
+      "description": "Windows'u tanıtan ipuçları uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Getstarted"
+        }
+      ]
     },
     {
       "id": "appx.officehub",
-      "name": "Office Hub (reklam/baslatici)",
+      "name": "Microsoft 365 (Office Hub)",
       "category": "Office",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftOfficeHub" } ]
+      "description": "Office'i tanıtan ve açan başlatıcı. Kurulu Word veya Excel bundan etkilenmez.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MicrosoftOfficeHub"
+        }
+      ]
+    },
+    {
+      "id": "appx.onenote",
+      "name": "OneNote (Store sürümü)",
+      "category": "Office",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Not alma uygulaması. Office ile gelen OneNote'u etkilemez.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Office.OneNote"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
     },
     {
       "id": "appx.solitaire",
@@ -54,32 +199,55 @@
       "category": "Oyun",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftSolitaireCollection" } ]
+      "description": "Reklamlı kart oyunları.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MicrosoftSolitaireCollection"
+        }
+      ]
     },
     {
       "id": "appx.stickynotes",
-      "name": "Yapiskan Notlar (Sticky Notes)",
-      "category": "Uretkenlik",
+      "name": "Yapışkan Notlar (Sticky Notes)",
+      "category": "Üretkenlik",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Bazi kullanicilar kullanir.",
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.MicrosoftStickyNotes" } ]
+      "description": "Masaüstüne not yapıştırma uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MicrosoftStickyNotes"
+        }
+      ]
     },
     {
       "id": "appx.todos",
       "name": "Microsoft To Do",
-      "category": "Uretkenlik",
+      "category": "Üretkenlik",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Todos" } ]
+      "description": "Yapılacaklar listesi uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Todos"
+        }
+      ]
     },
     {
       "id": "appx.powerautomate",
       "name": "Power Automate Desktop",
-      "category": "Uretkenlik",
+      "category": "Üretkenlik",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.PowerAutomateDesktop" } ]
+      "description": "Masaüstü işlerini otomatikleştirme aracı.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.PowerAutomateDesktop"
+        }
+      ]
     },
     {
       "id": "appx.feedbackhub",
@@ -87,9 +255,16 @@
       "category": "Telemetri",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "Geri bildirim/tanilama gonderimi.",
-      "breaksIfRemoved": ["Win+F geri bildirim kisayolu"],
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsFeedbackHub" } ]
+      "description": "Microsoft'a geri bildirim ve tanılama verisi gönderen uygulama.",
+      "breaksIfRemoved": [
+        "Win+F geri bildirim kısayolu"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsFeedbackHub"
+        }
+      ]
     },
     {
       "id": "appx.maps",
@@ -97,15 +272,46 @@
       "category": "Harita",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsMaps" } ]
+      "description": "Harita uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsMaps"
+        }
+      ]
     },
     {
       "id": "appx.yourphone",
-      "name": "Telefon Baglantisi (Phone Link)",
+      "name": "Telefon Bağlantısı (Phone Link)",
       "category": "Telefon",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.YourPhone" } ]
+      "description": "Android veya iPhone'u bilgisayara bağlayan uygulama.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.YourPhone"
+        }
+      ]
+    },
+    {
+      "id": "appx.crossdevice",
+      "name": "Cihazlar Arası Deneyim",
+      "category": "Telefon",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Telefondaki dosyaları ve kamerayı bilgisayarda kullanmayı sağlar.",
+      "breaksIfRemoved": [
+        "telefonu kamera olarak kullanma"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MicrosoftWindows.CrossDevice"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
     },
     {
       "id": "appx.cortana",
@@ -113,20 +319,55 @@
       "category": "Asistan",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.549981C3F5F10" } ]
+      "description": "Microsoft'un desteğini bitirdiği sesli asistan. Windows araması bundan etkilenmez.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.549981C3F5F10"
+        }
+      ]
     },
     {
       "id": "appx.3dviewer",
-      "name": "3D Viewer / Mixed Reality / 3D Builder / Print3D",
+      "name": "3D Görüntüleyici ve Mixed Reality",
       "category": "3D/MR",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "3D Viewer, 3D Builder, Print 3D ve Mixed Reality Portal uygulamaları.",
       "actions": [
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Microsoft3DViewer" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.MixedReality.Portal" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.3DBuilder" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Print3D" }
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Microsoft3DViewer"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MixedReality.Portal"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.3DBuilder"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Print3D"
+        }
       ]
+    },
+    {
+      "id": "appx.paint3d",
+      "name": "Paint 3D",
+      "category": "3D/MR",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "3B çizim uygulaması. Klasik Paint'i etkilemez.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.MSPaint"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
     },
     {
       "id": "appx.alarms",
@@ -134,7 +375,13 @@
       "category": "Saat",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsAlarms" } ]
+      "description": "Alarm, kronometre ve zamanlayıcı uygulaması. Görev çubuğundaki saat bundan etkilenmez.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsAlarms"
+        }
+      ]
     },
     {
       "id": "appx.soundrecorder",
@@ -142,25 +389,44 @@
       "category": "Ses",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.WindowsSoundRecorder" } ]
+      "description": "Mikrofondan ses kaydetme uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsSoundRecorder"
+        }
+      ]
     },
     {
       "id": "appx.zunemusic",
-      "name": "Media Player / Groove (Zune Music)",
+      "name": "Media Player / Groove",
       "category": "Medya",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Win11'de yeni Media Player; kaldirilinca varsayilan muzik oynatici kalmaz.",
-      "breaksIfRemoved": ["Varsayilan muzik oynatici"],
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.ZuneMusic" } ]
+      "description": "Windows 11'in müzik ve video oynatıcısı, Windows 10'da Groove Müzik.",
+      "breaksIfRemoved": [
+        "Varsayılan müzik oynatıcı"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.ZuneMusic"
+        }
+      ]
     },
     {
       "id": "appx.zunevideo",
-      "name": "Filmler ve TV (Zune Video)",
+      "name": "Filmler ve TV",
       "category": "Medya",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.ZuneVideo" } ]
+      "description": "Windows 10'un varsayılan video oynatıcısı.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.ZuneVideo"
+        }
+      ]
     },
     {
       "id": "appx.clipchamp",
@@ -168,18 +434,86 @@
       "category": "Video",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Clipchamp.Clipchamp" } ]
+      "description": "Microsoft'un video düzenleyicisi.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Clipchamp.Clipchamp"
+        }
+      ]
     },
     {
       "id": "appx.teams",
-      "name": "Teams / Sohbet (Chat)",
-      "category": "Iletisim",
+      "name": "Teams / Sohbet",
+      "category": "İletişim",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Windows ile gelen Teams uygulaması. Sitesinden sonradan kurulabilir.",
       "actions": [
-        { "type": "appx_remove", "displayNamePrefix": "MicrosoftTeams" },
-        { "type": "appx_remove", "displayNamePrefix": "MSTeams" }
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MicrosoftTeams"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MSTeams"
+        }
       ]
+    },
+    {
+      "id": "appx.skype",
+      "name": "Skype",
+      "category": "İletişim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Görüntülü görüşme uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.SkypeApp"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.people",
+      "name": "Kişiler",
+      "category": "İletişim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Adres defteri uygulaması.",
+      "breaksIfRemoved": [
+        "Posta uygulamasındaki kişi listesi"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.People"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.messaging",
+      "name": "Mesajlaşma ve Mobil Planlar",
+      "category": "İletişim",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Eski SMS uygulaması ve SIM kartlı cihazlar için veri planı satın alma uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Messaging"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.OneConnect"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
     },
     {
       "id": "appx.commsapps",
@@ -187,23 +521,41 @@
       "category": "Posta",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "microsoft.windowscommunicationsapps" } ]
+      "description": "Microsoft'un desteğini bitirdiği eski Posta, Takvim ve Kişiler uygulamaları.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "microsoft.windowscommunicationsapps"
+        }
+      ]
     },
     {
       "id": "appx.devhome",
       "name": "Dev Home",
-      "category": "Gelistirici",
+      "category": "Geliştirici",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Windows.DevHome" } ]
+      "description": "Geliştiriciler için pano uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Windows.DevHome"
+        }
+      ]
     },
     {
       "id": "appx.quickassist",
-      "name": "Quick Assist",
-      "category": "Uzak yardim",
+      "name": "Quick Assist (Store sürümü)",
+      "category": "Uzak yardım",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftCorporationII.QuickAssist" } ]
+      "description": "Uzaktan yardım alma ve verme uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MicrosoftCorporationII.QuickAssist"
+        }
+      ]
     },
     {
       "id": "appx.family",
@@ -211,7 +563,13 @@
       "category": "Aile",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftCorporationII.MicrosoftFamily" } ]
+      "description": "Aile hesapları ve ebeveyn denetimi uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MicrosoftCorporationII.MicrosoftFamily"
+        }
+      ]
     },
     {
       "id": "appx.copilot",
@@ -219,8 +577,18 @@
       "category": "Copilot",
       "risk": "safe",
       "defaultSelected": true,
-      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.Copilot" } ]
+      "description": "Microsoft'un yapay zekâ asistanı.",
+      "appliesTo": {
+        "win10": false,
+        "win11": true,
+        "minBuild": 22000
+      },
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Copilot"
+        }
+      ]
     },
     {
       "id": "appx.outlookforwindows",
@@ -228,92 +596,457 @@
       "category": "Posta",
       "risk": "safe",
       "defaultSelected": true,
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "Microsoft.OutlookForWindows" } ]
-    },
-    {
-      "id": "appx.webexperience",
-      "name": "Widgets (Web Experience)",
-      "category": "Widgets",
-      "risk": "low",
-      "defaultSelected": false,
-      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
-      "actions": [ { "type": "appx_remove", "displayNamePrefix": "MicrosoftWindows.Client.WebExperience" } ]
-    },
-    {
-      "id": "appx.xboxgamebar",
-      "name": "Xbox Game Bar + overlay (Identity haric)",
-      "category": "Xbox",
-      "risk": "low",
-      "defaultSelected": false,
-      "description": "Game Bar (Win+G) gider. XboxIdentityProvider KORUNUR (Store oyunlari icin).",
-      "breaksIfRemoved": ["Game Bar (Win+G)"],
+      "description": "Windows ile gelen yeni Outlook. Office içindeki klasik Outlook bundan etkilenmez.",
       "actions": [
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxGamingOverlay" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxGameOverlay" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.XboxSpeechToTextOverlay" },
-        { "type": "appx_remove", "displayNamePrefix": "Microsoft.Xbox.TCUI" }
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.OutlookForWindows"
+        }
       ]
     },
     {
+      "id": "appx.webexperience",
+      "name": "Widgets",
+      "category": "Widgets",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Görev çubuğundaki pencere öğeleri (hava durumu, haber) paneli.",
+      "appliesTo": {
+        "win10": false,
+        "win11": true,
+        "minBuild": 22000
+      },
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "MicrosoftWindows.Client.WebExperience"
+        }
+      ]
+    },
+    {
+      "id": "appx.xboxgamebar",
+      "name": "Xbox Game Bar",
+      "category": "Xbox",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Oyun içi ekran kaydı ve Win+G çubuğu. Store ve Game Pass oyunlarının oturum açma bileşenleri korunur.",
+      "breaksIfRemoved": [
+        "Game Bar (Win+G)"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.XboxGamingOverlay"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.XboxGameOverlay"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.XboxSpeechToTextOverlay"
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+          "name": "AppCaptureEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "System\\GameConfigStore",
+          "name": "GameDVR_Enabled",
+          "kind": "DWORD",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "appx.xboxapp",
+      "name": "Xbox uygulaması",
+      "category": "Xbox",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Oyun mağazası ve Game Pass uygulaması. Oturum açma bileşenleri silinmez.",
+      "breaksIfRemoved": [
+        "Game Pass oyunlarını kurma"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.XboxApp"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.GamingApp"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Edge.GameAssist"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.wallet",
+      "name": "Microsoft Pay (Cüzdan)",
+      "category": "Alışveriş",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Eski cüzdan uygulaması.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Wallet"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.calculator",
+      "name": "Hesap Makinesi",
+      "category": "Günlük araçlar",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Windows'un hesap makinesi.",
+      "breaksIfRemoved": [
+        "klavyedeki hesap makinesi tuşu"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsCalculator"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.photos",
+      "name": "Fotoğraflar",
+      "category": "Günlük araçlar",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Resimleri açan varsayılan program.",
+      "breaksIfRemoved": [
+        "resimleri çift tıklayarak açma (başka program kurulana kadar)"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Windows.Photos"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.camera",
+      "name": "Kamera",
+      "category": "Günlük araçlar",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Web kamerası uygulaması. Diğer programlar kamerayı kullanmaya devam eder.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsCamera"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.screensketch",
+      "name": "Ekran Alıntısı Aracı",
+      "category": "Günlük araçlar",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Ekran görüntüsü alma aracı.",
+      "breaksIfRemoved": [
+        "Win+Shift+S kısayolu"
+      ],
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.ScreenSketch"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.paint",
+      "name": "Paint (Windows 11)",
+      "category": "Günlük araçlar",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Basit çizim programı.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Paint"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.notepad",
+      "name": "Not Defteri (Windows 11)",
+      "category": "Günlük araçlar",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Yeni Not Defteri. Silinirse eski sürüm kalır; ikisini birden silme.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsNotepad"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.terminal",
+      "name": "Windows Terminal",
+      "category": "Günlük araçlar",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Sekmeli komut satırı. Silinirse klasik konsol penceresi kullanılır.",
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsTerminal"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
       "id": "cap.wordpad",
-      "name": "WordPad (capability)",
-      "category": "Capability",
+      "name": "WordPad",
+      "category": "İsteğe bağlı bileşen",
       "risk": "safe",
       "defaultSelected": false,
-      "actions": [ { "type": "capability_remove", "name": "Microsoft.Windows.WordPad~~~~0.0.1.0" } ]
+      "description": "Basit belge düzenleyici.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Microsoft.Windows.WordPad~~~~0.0.1.0"
+        }
+      ]
     },
     {
       "id": "cap.quickassist",
-      "name": "Quick Assist (capability)",
-      "category": "Capability",
+      "name": "Quick Assist (eski sürüm)",
+      "category": "İsteğe bağlı bileşen",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "capability_remove", "name": "App.Support.QuickAssist~~~~0.0.1.0" } ]
+      "description": "Uzaktan yardım aracının Windows bileşeni olarak gelen eski sürümü.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "App.Support.QuickAssist~~~~0.0.1.0"
+        }
+      ]
     },
     {
       "id": "cap.stepsrecorder",
-      "name": "Steps Recorder (capability)",
-      "category": "Capability",
+      "name": "Adım Kaydedici",
+      "category": "İsteğe bağlı bileşen",
       "risk": "safe",
       "defaultSelected": false,
-      "actions": [ { "type": "capability_remove", "name": "App.StepsRecorder~~~~0.0.1.0" } ]
+      "description": "Yapılan işlemleri ekran görüntüsüyle kaydeden araç.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "App.StepsRecorder~~~~0.0.1.0"
+        }
+      ]
     },
     {
       "id": "cap.wmp",
-      "name": "Windows Media Player (eski, capability)",
-      "category": "Capability",
+      "name": "Windows Media Player (eski)",
+      "category": "İsteğe bağlı bileşen",
       "risk": "low",
       "defaultSelected": false,
-      "actions": [ { "type": "capability_remove", "name": "Media.WindowsMediaPlayer~~~~0.0.12.0" } ]
+      "description": "Klasik Windows Media Player. Kaldırılınca bazı eski oyun ve programların videoları oynamayabilir.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Media.WindowsMediaPlayer~~~~0.0.12.0"
+        }
+      ]
+    },
+    {
+      "id": "cap.ie",
+      "name": "Internet Explorer 11",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Eski tarayıcı.",
+      "breaksIfRemoved": [
+        "Edge'in Internet Explorer modu"
+      ],
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Browser.InternetExplorer~~~~0.0.11.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
+    },
+    {
+      "id": "cap.mathrecognizer",
+      "name": "Matematik Tanıyıcı",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "El yazısıyla denklem girme bileşeni.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "MathRecognizer~~~~0.0.1.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
+    },
+    {
+      "id": "cap.faxscan",
+      "name": "Windows Faks ve Tarama",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Faks gönderme ve belge tarama programı.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Print.Fax.Scan~~~~0.0.1.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
+    },
+    {
+      "id": "cap.powershellise",
+      "name": "PowerShell ISE",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Eski betik düzenleyicisi. PowerShell'in kendisini etkilemez.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
+    },
+    {
+      "id": "cap.mspaint",
+      "name": "Paint (klasik)",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Windows 10'daki klasik Paint.",
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Microsoft.Windows.MSPaint~~~~0.0.1.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
+    },
+    {
+      "id": "cap.notepad",
+      "name": "Not Defteri (klasik)",
+      "category": "İsteğe bağlı bileşen",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows 10'daki klasik Not Defteri.",
+      "breaksIfRemoved": [
+        "metin dosyalarını açma (başka düzenleyici kurulana kadar)"
+      ],
+      "actions": [
+        {
+          "type": "capability_remove",
+          "name": "Microsoft.Windows.Notepad~~~~0.0.1.0"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Ayarlar > İsteğe bağlı özellikler'den geri eklenebilir."
     },
     {
       "id": "feat.smb1",
-      "name": "SMB 1.0 protokolu (guvenlik: kaldir)",
-      "category": "Feature",
+      "name": "SMB 1.0 protokolü",
+      "category": "Windows özelliği",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Eski/guvensiz SMBv1. Kaldirmak onerilir.",
-      "actions": [ { "type": "feature_disable", "name": "SMB1Protocol", "removePayload": true } ]
+      "description": "Eski ve güvensiz dosya paylaşım protokolü. Kaldırmak önerilir, yalnızca çok eski ağ diskleri ve yazıcılar kullanır.",
+      "actions": [
+        {
+          "type": "feature_disable",
+          "name": "SMB1Protocol",
+          "removePayload": true
+        }
+      ]
     },
     {
       "id": "feat.powershellv2",
-      "name": "Windows PowerShell 2.0 (guvenlik: kaldir)",
-      "category": "Feature",
+      "name": "PowerShell 2.0",
+      "category": "Windows özelliği",
       "risk": "safe",
       "defaultSelected": false,
-      "actions": [ { "type": "feature_disable", "name": "MicrosoftWindowsPowerShellV2Root", "removePayload": true } ]
+      "description": "Eski ve güvensiz PowerShell sürümü. Güncel PowerShell bundan etkilenmez.",
+      "actions": [
+        {
+          "type": "feature_disable",
+          "name": "MicrosoftWindowsPowerShellV2Root",
+          "removePayload": true
+        }
+      ]
     }
   ],
   "presets": [
     {
       "id": "recommended",
-      "name": "Onerilen",
+      "name": "Önerilen",
       "select": [
-        "appx.bingnews", "appx.bingweather", "appx.gethelp", "appx.getstarted",
-        "appx.officehub", "appx.solitaire", "appx.todos", "appx.powerautomate",
-        "appx.feedbackhub", "appx.maps", "appx.yourphone", "appx.cortana",
-        "appx.3dviewer", "appx.clipchamp", "appx.teams", "appx.devhome",
-        "appx.family", "appx.copilot", "appx.outlookforwindows"
+        "appx.bingnews",
+        "appx.bingweather",
+        "appx.getstarted",
+        "appx.officehub",
+        "appx.solitaire",
+        "appx.todos",
+        "appx.powerautomate",
+        "appx.feedbackhub",
+        "appx.maps",
+        "appx.yourphone",
+        "appx.cortana",
+        "appx.3dviewer",
+        "appx.clipchamp",
+        "appx.teams",
+        "appx.devhome",
+        "appx.family",
+        "appx.copilot",
+        "appx.outlookforwindows",
+        "appx.bingsearch",
+        "appx.startexperiences",
+        "appx.onenote",
+        "appx.skype",
+        "appx.people",
+        "appx.messaging",
+        "appx.wallet"
       ]
     }
   ]

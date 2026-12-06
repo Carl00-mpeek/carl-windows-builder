@@ -148,12 +148,25 @@ impl OfflineHives {
         Ok(())
     }
 
-    /// Bir anahtari (ve alt agacini) siler (yoksa hata yutar).
+    /// Bir anahtari (ve alt agacini) siler. Yoksa sorun degil; izin yetmedigi
+    /// icin duruyorsa hata verir.
     pub fn delete_key(&mut self, hive: Hive, subkey: &str) -> Result<()> {
         self.load(hive)?;
         let key = self.full_key(hive, subkey);
         let _ = util::capture("reg", &["delete", &key, "/f"]);
+        if key_exists(&key) {
+            return Err(anyhow!("Kayit anahtari silinemedi: {subkey}"));
+        }
         Ok(())
+    }
+
+    pub fn service_exists(&mut self, service: &str) -> bool {
+        self.load(Hive::System).is_ok() && key_exists(&self.service_key(service))
+    }
+
+    /// Servisin kaydini tamamen siler.
+    pub fn delete_service(&mut self, service: &str) -> Result<()> {
+        self.delete_key(Hive::System, &format!(r"ControlSet001\Services\{service}"))
     }
 
     /// Servis Start tipini ayarlar (0 Boot,1 System,2 Auto,3 Manual,4 Disabled).
@@ -241,6 +254,10 @@ impl Drop for OfflineHives {
             let _ = self.unload_all();
         }
     }
+}
+
+fn key_exists(key: &str) -> bool {
+    util::capture("reg", &["query", key]).is_ok_and(|o| o.status.success())
 }
 
 /// `reg query ... /v NAME` ciktisindan degeri ayiklar.

@@ -38,7 +38,7 @@ impl WorkDirs {
 pub fn mount_iso(iso: &Path) -> Result<String> {
     let script = format!(
         "$img = Mount-DiskImage -ImagePath '{}' -PassThru; ($img | Get-Volume).DriveLetter",
-        iso.display()
+        util::ps_escape(iso)
     );
     let letter = util::powershell(&script)?;
     let letter = letter.trim();
@@ -52,7 +52,7 @@ pub fn mount_iso(iso: &Path) -> Result<String> {
 pub fn dismount_iso(iso: &Path) -> Result<()> {
     let script = format!(
         "Dismount-DiskImage -ImagePath '{}' | Out-Null",
-        iso.display()
+        util::ps_escape(iso)
     );
     util::powershell(&script)?;
     Ok(())
@@ -61,6 +61,20 @@ pub fn dismount_iso(iso: &Path) -> Result<()> {
 /// ISO icerigini calisma klasorune kopyalar (robocopy) ve salt-okunur bayragi kaldirir.
 pub fn extract_iso(drive: &str, dest: &Path) -> Result<()> {
     util::ensure_dir(dest)?;
+    // Onceki calismadan kalanlar yeni ISO'ya karismasin (ozellikle install.esd'li
+    // ISO'larda eski install.wim kullanilirdi).
+    for stale in [
+        r"sources\install.wim",
+        r"sources\install.esd",
+        "autounattend.xml",
+    ] {
+        let p = dest.join(stale);
+        if p.exists() {
+            let _ = util::capture("attrib", &["-r", &p.to_string_lossy()]);
+            std::fs::remove_file(&p)
+                .with_context(|| format!("Eski dosya silinemedi: {}", p.display()))?;
+        }
+    }
     let src = format!("{drive}\\");
     // robocopy cikis kodu 0-7 basari, >=8 hata.
     let out = util::capture(

@@ -1,14 +1,116 @@
 {
   "schemaVersion": 1,
-  "title": "Gizlilik / tanilama verisi (telemetri) ayarlari",
+  "title": "Sistem programları, telemetri ve gizlilik",
   "items": [
     {
+      "id": "sys.windowsupdate",
+      "name": "Windows Update",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Windows'u, sürücüleri ve Store uygulamalarını güncelleyen servisler.\n\nKapat: servisler durur. Hizmetler penceresinden sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Windows'un bileşen kurmak için kullandığı çekirdek servis silinmez, kapalı bırakılır.",
+      "breaksIfRemoved": ["güvenlik güncellemeleri", "Store'dan uygulama kurma", "dil paketi ve .NET 3.5 gibi bileşenleri internetten kurma"],
+      "actions": [
+        { "type": "service_set", "service": "wuauserv", "start": 4 },
+        { "type": "service_set", "service": "UsoSvc", "start": 4 },
+        { "type": "service_set", "service": "WaaSMedicSvc", "start": 4 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "kind": "DWORD", "value": 1 }
+      ],
+      "removeActions": [
+        { "type": "service_delete", "service": "UsoSvc" },
+        { "type": "service_delete", "service": "WaaSMedicSvc" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan Static Task" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Work" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Wake To Work" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Universal Orchestrator Start" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\UpdateModelTask" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\USO_UxBroker" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_AC" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_Battery" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\WaaSMedic\\PerformRemediation" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\WindowsUpdate\\Scheduled Start" }
+      ]
+    },
+    {
+      "id": "sys.defender",
+      "name": "Microsoft Defender Antivirüs",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Windows'un virüs koruması.\n\nKapat: koruma servisleri başlamaz, dosyaları kalır.\nKaldır: servisleri, görevleri ve program klasörü silinir.\n\nGüvenlik duvarı ve Windows Güvenliği penceresi her iki durumda da kalır.",
+      "breaksIfRemoved": ["virüslere karşı gerçek zamanlı koruma (yerine başka bir antivirüs kurun)"],
+      "actions": [
+        { "type": "service_set", "service": "WinDefend", "start": 4 },
+        { "type": "service_set", "service": "WdNisSvc", "start": 4 },
+        { "type": "service_set", "service": "WdNisDrv", "start": 4 },
+        { "type": "service_set", "service": "WdFilter", "start": 4 },
+        { "type": "service_set", "service": "Sense", "start": 4 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows Defender", "name": "DisableAntiSpyware", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows Defender\\Real-Time Protection", "name": "DisableRealtimeMonitoring", "kind": "DWORD", "value": 1 }
+      ],
+      "removeActions": [
+        { "type": "service_delete", "service": "WinDefend" },
+        { "type": "service_delete", "service": "WdNisSvc" },
+        { "type": "service_delete", "service": "WdNisDrv" },
+        { "type": "service_delete", "service": "WdFilter" },
+        { "type": "service_delete", "service": "Sense" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Verification" },
+        { "type": "file_delete", "path": "Program Files\\Windows Defender" },
+        { "type": "file_delete", "path": "Program Files (x86)\\Windows Defender" }
+      ]
+    },
+    {
+      "id": "sys.onedrive",
+      "name": "OneDrive",
+      "category": "Sistem programları",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Microsoft'un bulut depolama programı.\n\nKapat: ilk girişte kurulmaz ve eşitleme politikayla engellenir.\nKaldır: kurulum dosyası da silinir. İstenirse sitesinden kurulabilir, önce politikanın silinmesi gerekir.",
+      "breaksIfRemoved": ["masaüstü ve belgelerin OneDrive'a yedeklenmesi"],
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\OneDrive", "name": "DisableFileSyncNGSC", "kind": "DWORD", "value": 1 },
+        { "type": "reg_delete", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "name": "OneDriveSetup" }
+      ],
+      "removeActions": [
+        { "type": "file_delete", "path": "Windows\\System32\\OneDriveSetup.exe" },
+        { "type": "file_delete", "path": "Windows\\SysWOW64\\OneDriveSetup.exe" }
+      ]
+    },
+    {
+      "id": "sys.autoupdate",
+      "name": "Otomatik güncelleme",
+      "category": "Sistem programları",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Güncellemelerin kendiliğinden inip kurulması. Kapatınca Windows Update çalışmaya devam eder, güncellemeleri Ayarlar'dan siz başlatırsınız. Store bundan etkilenmez.",
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "kind": "DWORD", "value": 1 }
+      ]
+    },
+    {
+      "id": "sys.driverupdate",
+      "name": "Update ile sürücü kurulumu",
+      "category": "Sistem programları",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows Update'in sürücüleri de güncellemesi. Kapatırsanız ekran kartı gibi sürücüleri üreticisinin sitesinden kurarsınız.",
+      "breaksIfRemoved": ["yeni takılan donanımın sürücüsünün kendiliğinden bulunması"],
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ExcludeWUDriversInQualityUpdate", "kind": "DWORD", "value": 1 }
+      ]
+    },
+    {
       "id": "tel.policies",
-      "name": "Tanilama verisi politikalari (AllowTelemetry=0 vb.)",
-      "category": "Politika",
+      "name": "Tanılama verisi gönderimi",
+      "category": "Telemetri",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "Microsoft'un belgeledigi tanilama verisi politikalari. Home/Pro'da AllowTelemetry=0 fiilen 'Required' gibi davranir.",
+      "description": "Microsoft'a gönderilen kullanım verisi. Kapatınca Microsoft'un belgelediği politikalar yazılır. Home ve Pro sürümlerinde zorunlu en düşük düzey yine kalır.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "kind": "DWORD", "value": 1 },
@@ -21,10 +123,11 @@
     },
     {
       "id": "tel.limitwin11",
-      "name": "Tanilama gunlugu/dump sinirlamasi (Win11)",
-      "category": "Politika",
+      "name": "Tanılama günlüğü toplama",
+      "category": "Telemetri",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Hata günlüklerinin ve bellek dökümlerinin ek veri olarak toplanması.",
       "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDiagnosticLogCollection", "kind": "DWORD", "value": 1 },
@@ -33,12 +136,13 @@
     },
     {
       "id": "tel.diagtrack",
-      "name": "DiagTrack servisi + AutoLogger",
-      "category": "Servis",
+      "name": "Telemetri servisi (DiagTrack)",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
-      "description": "Connected User Experiences and Telemetry servisini devre disi birakir ve ETW AutoLogger oturumunu kapatir.",
-      "breaksIfRemoved": ["Tanilama Veri Goruntuleyici verisi", "OneSettings tabanli ozellik deneyleri"],
+      "description": "Tanılama verisini toplayıp gönderen servis.\n\nKapat: servis durur, sonradan açılabilir.\nKaldır: servis kaydı silinir.",
+      "breaksIfRemoved": ["Tanılama Veri Görüntüleyici verisi", "OneSettings tabanlı özellik deneyleri"],
+      "removeActions": [ { "type": "service_delete", "service": "DiagTrack" } ],
       "actions": [
         { "type": "service_set", "service": "DiagTrack", "start": 4 },
         { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "kind": "DWORD", "value": 0 }
@@ -48,38 +152,38 @@
     },
     {
       "id": "tel.dmwappush",
-      "name": "dmwappushservice servisi",
-      "category": "Servis",
+      "name": "WAP push servisi",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
-      "description": "WAP push yonlendirme servisi (Intune/MDM kullanmiyorsan guvenli).",
+      "description": "Şirketlerin cihaz yönetimi (Intune/MDM) iletilerini taşır. Ev kullanıcısının ihtiyacı yoktur. Silinmesi Windows'un sysprep aracını bozduğu için yalnızca kapatılabilir.",
       "actions": [ { "type": "service_set", "service": "dmwappushservice", "start": 4 } ]
     },
     {
       "id": "tel.appcompat",
-      "name": "Uyumluluk Degerlendiricisi (Compatibility Appraiser)",
-      "category": "Gorev",
+      "name": "Uyumluluk değerlendiricisi",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
-      "description": "CompatTelRunner uygulama/surucu envanteri cikarip gonderir. Gorevleri silinir, politikalar yazilir.",
-      "breaksIfRemoved": ["Windows 11 uygunluk degerlendirmesi"],
+      "description": "Kurulu programların ve sürücülerin listesini çıkarıp gönderen CompatTelRunner.\n\nKapat: görevleri silinir, politikalar yazılır.\nKaldır: programın kendisi de silinir.",
+      "breaksIfRemoved": ["Windows 11 uygunluk değerlendirmesi"],
+      "removeActions": [ { "type": "file_delete", "path": "Windows\\System32\\CompatTelRunner.exe" } ],
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "AITEnable", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInventory", "kind": "DWORD", "value": 1 },
         { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\StartupAppTask" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\PcaPatchDbTask" }
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater" }
       ],
       "reversible": true,
       "reverseNote": "Gorevleri XML yedeginden iceri aktar, politikalari sil."
     },
     {
       "id": "tel.ceip",
-      "name": "CEIP (Musteri Deneyimi Gelistirme Programi) gorevleri",
-      "category": "Gorev",
+      "name": "Müşteri deneyimi programı (CEIP)",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
+      "description": "Kullanım istatistiği toplayan zamanlanmış görevler.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\SQMClient\\Windows", "name": "CEIPEnable", "kind": "DWORD", "value": 0 },
         { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator" },
@@ -89,12 +193,12 @@
     },
     {
       "id": "tel.wer",
-      "name": "Windows Error Reporting (WER)",
-      "category": "Servis",
+      "name": "Hata raporlama",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
-      "description": "Cokme raporlarinin Microsoft'a gonderimini kapatir.",
-      "breaksIfRemoved": ["Cevrimici hata raporu gonderimi"],
+      "description": "Çöken programların raporlarını Microsoft'a gönderir.",
+      "breaksIfRemoved": ["Çevrimiçi hata raporu gönderimi"],
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "kind": "DWORD", "value": 1 },
         { "type": "service_set", "service": "WerSvc", "start": 4 },
@@ -103,20 +207,23 @@
     },
     {
       "id": "tel.devicecensus",
-      "name": "Device Census gorevi",
-      "category": "Gorev",
+      "name": "Cihaz sayımı (Device Census)",
+      "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
+      "description": "Donanım bilgilerini düzenli olarak gönderir.\n\nKapat: görevi silinir.\nKaldır: programın kendisi de silinir.",
+      "removeActions": [ { "type": "file_delete", "path": "Windows\\System32\\DeviceCensus.exe" } ],
       "actions": [
         { "type": "task_delete", "path": "\\Microsoft\\Windows\\Device Information\\Device" }
       ]
     },
     {
       "id": "tel.feedback",
-      "name": "Feedback / SIUF gorevleri",
-      "category": "Gorev",
+      "name": "Geri bildirim istekleri",
+      "category": "Telemetri",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Windows'un arada sorduğu memnuniyet soruları için çalışan görevler.",
       "actions": [
         { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient" },
         { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload" }
@@ -124,10 +231,11 @@
     },
     {
       "id": "tel.advertising",
-      "name": "Reklam kimligi (Advertising ID) kapat",
+      "name": "Reklam kimliği",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Uygulamaların size özel reklam göstermek için kullandığı kimlik.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AdvertisingInfo", "name": "DisabledByGroupPolicy", "kind": "DWORD", "value": 1 },
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "name": "Enabled", "kind": "DWORD", "value": 0 }
@@ -135,10 +243,11 @@
     },
     {
       "id": "tel.activityfeed",
-      "name": "Etkinlik gecmisi (Activity Feed) kapat",
+      "name": "Etkinlik geçmişi",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Açtığınız belge ve uygulamaların geçmişinin tutulması ve gönderilmesi.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "EnableActivityFeed", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "PublishUserActivities", "kind": "DWORD", "value": 0 },
@@ -147,10 +256,11 @@
     },
     {
       "id": "tel.tailored",
-      "name": "Ozel deneyimler / tailored experiences kapat",
+      "name": "Kişiye özel öneriler",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Tanılama verinize göre gösterilen ipucu ve reklamlar.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableTailoredExperiencesWithDiagnosticData", "kind": "DWORD", "value": 1 },
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "name": "TailoredExperiencesWithDiagnosticDataEnabled", "kind": "DWORD", "value": 0 }
@@ -158,11 +268,11 @@
     },
     {
       "id": "tel.contentdelivery",
-      "name": "Sessiz uygulama kurulumu / onerilen icerik kapat",
+      "name": "Sessiz uygulama kurulumu",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "ContentDeliveryManager: Candy Crush/TikTok gibi uygulamalarin sessizce yeniden kurulmasini engeller.",
+      "description": "Candy Crush ve TikTok gibi önerilen uygulamaların siz istemeden kurulması.",
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
@@ -172,10 +282,11 @@
     },
     {
       "id": "tel.input",
-      "name": "Giris kisisellestirme / konusma verisi toplama kapat",
+      "name": "Yazma ve konuşma verisi",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
+      "description": "Yazdıklarınızdan ve el yazınızdan kişisel sözlük oluşturmak için toplanan veri.",
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitInkCollection", "kind": "DWORD", "value": 1 },
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitTextCollection", "kind": "DWORD", "value": 1 },
@@ -185,10 +296,11 @@
     },
     {
       "id": "tel.edge",
-      "name": "Microsoft Edge tanilama/metrik politikalari",
-      "category": "Edge",
+      "name": "Edge tanılama verisi",
+      "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": false,
+      "description": "Microsoft Edge'in kullanım ve site verisi göndermesi. Edge'in kendisi kalır.",
       "actions": [
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "MetricsReportingEnabled", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "DiagnosticData", "kind": "DWORD", "value": 0 },
@@ -199,7 +311,7 @@
   "presets": [
     {
       "id": "recommended",
-      "name": "Onerilen",
+      "name": "Önerilen",
       "select": [
         "tel.policies", "tel.limitwin11", "tel.diagtrack", "tel.dmwappush",
         "tel.appcompat", "tel.ceip", "tel.wer", "tel.devicecensus",

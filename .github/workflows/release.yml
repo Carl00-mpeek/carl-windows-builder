@@ -6,12 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Surum (ornek 0.1.0)"
+        description: "Surum (ornek 0.2.0)"
         required: false
-        default: "0.1.0-dev"
+        default: "0.2.0-dev"
 
 env:
   CARGO_TERM_COLOR: always
+  # VCRUNTIME140.dll olmayan temiz Windows'ta da acilsin.
+  RUSTFLAGS: "-C target-feature=+crt-static"
 
 jobs:
   build:

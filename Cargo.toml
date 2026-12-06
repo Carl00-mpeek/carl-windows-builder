@@ -1,6 +1,6 @@
 [package]
 name = "cwb"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 authors = ["Carl Windows Builder"]
@@ -16,6 +16,10 @@ serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.134"
 anyhow = "1.0.95"
 chrono = { version = "0.4.39", default-features = false, features = ["clock", "std"] }
+
+# Arayuz
+eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+rfd = "0.15.3"
 
 [profile.release]
 opt-level = 3
