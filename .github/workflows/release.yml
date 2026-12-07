@@ -54,7 +54,7 @@ jobs:
           Copy-Item target\release\cwb.exe pack\cwb\cwb.exe -Force
           Copy-Item -Recurse catalogs pack\cwb\catalogs -Force
           Copy-Item README.md pack\cwb\README.md -Force
-          Copy-Item README.tr.md, THIRD-PARTY.md, THIRD-PARTY-LICENSES.txt pack\cwb -Force
+          Copy-Item LICENSE, README.tr.md, THIRD-PARTY.md, THIRD-PARTY-LICENSES.txt pack\cwb -Force
           Compress-Archive -Path pack\cwb\* -DestinationPath dist\cwb-portable-x64.zip -Force
 
       - name: Artifact yukle

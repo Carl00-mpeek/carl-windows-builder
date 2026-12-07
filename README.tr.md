@@ -217,3 +217,8 @@ aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farkl�
 ```powershell
 cargo build --release
 ```
+
+## Lisans
+
+cwb [MIT lisansı](LICENSE) ile yayınlanır. Üçüncü taraf yazılımların kendi koşulları vardır, bkz.
+[THIRD-PARTY.md](THIRD-PARTY.md).

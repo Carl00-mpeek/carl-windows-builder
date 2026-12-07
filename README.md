@@ -221,3 +221,8 @@ and `unattend` yourself, with `unattend.locale` matching the ISO.
 ```powershell
 cargo build --release
 ```
+
+## License
+
+cwb is released under the [MIT License](LICENSE). Third-party software has its own terms, see
+[THIRD-PARTY.md](THIRD-PARTY.md).
