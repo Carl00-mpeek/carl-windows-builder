@@ -661,11 +661,11 @@ fn build_inner(
             }
         }
 
-        // --- Guc plani ve ISLC ---
-        if extras::first_logon_command(cfg).is_some() {
+        // --- Ilk acilis betigi: guc plani, ISLC, Update ---
+        if extras::first_logon_command(cfg, tel_ids).is_some() {
             util::step(t(
-                "Guc plani / ISLC imaja ekleniyor",
-                "Adding the power plan / ISLC to the image",
+                "Ilk acilis betigi imaja ekleniyor",
+                "Adding the first sign-in script to the image",
             ));
             if !dry_run {
                 extras::stage(cfg, &work.mnt)?;
@@ -791,7 +791,7 @@ fn build_inner(
             image_index: 1,
             install_carlui: cfg.wants_carlui(),
             carlui_wallpaper: cfg.carlui_wallpaper,
-            extra_command: extras::first_logon_command(cfg),
+            extra_command: extras::first_logon_command(cfg, tel_ids),
             bypass_hw: cfg.unattend.bypass_hw_check,
             bypass_nro: cfg.unattend.bypass_microsoft_account,
             local_account: cfg

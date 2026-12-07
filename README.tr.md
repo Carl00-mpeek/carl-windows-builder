@@ -25,8 +25,13 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 ## Neler yapar
 
 - Microsoft Store ve Xbox dahil, listeden seçtiğiniz uygulamaları ve isteğe bağlı özellikleri kaldırır
+- Windows'a gerekli olmayan sistem uygulamalarının kurulmasını engeller. Yalnızca sabit bir
+  listedekiler seçilebilir; Windows'a gerekli olanlar listede yoktur
 - İki hazır seçenek: **CarlUI Recommend** ve **CarlUI Performance**, bkz. [Hazır seçenekler](#hazır-seçenekler)
 - Telemetriyi Microsoft'un belgelediği ayarlarla kapatır
+- Windows reklamlarını ve önerilerini kapatır; WhatsApp, Adobe Express ve LinkedIn gibi reklam
+  simgelerinin Windows 11 Başlat menüsüne gelmesini engeller
+- Başlat menüsü aramasındaki Bing web sonuçlarını kapatır
 - İsterseniz Windows Update, Defender ve OneDrive'ı kapatır ya da kaldırır, Edge'i
   kaldırır. **Önerilen** düğmesi bunların hiçbirine dokunmaz, iki hazır seçenek dokunur
 - ISO'ya uygun Windows güncellemelerini listeler, seçtiğinizi Microsoft'tan indirir ve
@@ -89,10 +94,11 @@ sonra istediğiniz öğeyi açıp kapatın.
 | | CarlUI Recommend | CarlUI Performance |
 |---|---|---|
 | Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | Kaldırılır |
+| Listedeki sistem uygulamaları | Yüz ve parmak izi kurulumu dışında kurulmaz | Yüz ve parmak izi kurulumu dışında kurulmaz |
 | Windows Update | Kapalı | Kapalı |
 | Defender | Açık | Kapalı |
 | OneDrive | Açık | Kapalı |
-| Telemetri | Hepsi kapalı | Hepsi kapalı |
+| Telemetri, reklam ve öneriler | Hepsi kapalı | Hepsi kapalı |
 | CarlUI'nin son sürümü | Eklenir | Eklenir |
 | CarlUI - Performance güç planı ve ISLC | Eklenmez | Eklenir |
 
@@ -189,9 +195,21 @@ aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farkl�
 
 ## Sınırlamalar
 
-- Baştan sona oluşturma bir Windows 10 22H2 ISO'suyla denendi. Yeni ISO'dan Windows kurmak ve
-  Windows 11 ISO'suyla baştan sona oluşturma henüz denenmedi. Yeni ISO'yu mutlaka önce sanal
-  makinede deneyin.
+- Baştan sona oluşturma, Windows 10 22H2 ve Windows 11 26H2 ISO'larıyla denendi. Windows 11,
+  CarlUI Performance ile yeni ISO'dan sanal makineye de kuruldu. Gerçek bir bilgisayara henüz
+  kurulmadı, Windows 10 ise hiç kurulmadı. Yeni ISO'yu mutlaka önce sanal makinede deneyin.
+- O kurulumda Dosya Gezgini eski görünümle geldi, "Birlikte aç" penceresi ise açılmadı. 0.5.2 bunun
+  nedenini düzeltir, ama 0.5.2 ile yapılmış bir ISO'dan Windows henüz yeniden kurulmadı.
+- CarlUI 1.5.7 yeni kurulmuş Windows'ta açılmaz, çünkü orada `VCRUNTIME140.dll` yoktur. Önce
+  [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), sonra CarlUI'yi kurun.
+- Windows Update kapalı olsa da, bilgisayar internete bağlıysa Windows kurulumu birkaç güncelleme
+  ve sürücü yükleyebilir. cwb hizmeti ilk oturum açılışında yeniden kapatır, ama yalnızca otomatik
+  kurulum (`autounattend.xml`) açıksa.
+- `sfc`, kaldırılan uygulamaların `Windows\InboxApps` içindeki kurulum dosyalarını eksik gösterir.
+  Bu beklenen bir durumdur.
+- Sistem uygulamalarının dosyaları `Windows\SystemApps` içinde kalır, çünkü silmek Windows
+  güncellemelerini bozabilir. Bu yüzden neredeyse hiç yer açılmaz ve sonraki bir güncelleme
+  uygulamaları yeniden kurabilir.
 - CarlUI - Performance fişe takılıyken daha çok elektrik harcar. Pilde Dengeli plan gibi çalışır.
 - CarlUI Tools ile Store uygulaması kurma, Store'u olmayan bir Windows'ta henüz denenmedi; bu yüzden
   Store kaldırıldıktan sonra geri gelmeyebilir. Microsoft'un kendi uygulamalarına ayırdığı ve

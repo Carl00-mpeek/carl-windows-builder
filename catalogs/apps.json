@@ -382,6 +382,10 @@
         {
           "type": "appx_remove",
           "displayNamePrefix": "Microsoft.YourPhone"
+        },
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.CallingShellApp"
         }
       ]
     },
@@ -581,6 +585,25 @@
         {
           "type": "appx_remove",
           "displayNamePrefix": "Clipchamp.Clipchamp"
+        }
+      ]
+    },
+    {
+      "id": "appx.flip",
+      "name": "Flip",
+      "category": "Video",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Eğitim için video paylaşma uygulaması.",
+      "en": {
+        "name": "Flip",
+        "category": "Video",
+        "description": "Video sharing app for schools."
+      },
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "FlipGridPWA"
         }
       ]
     },
@@ -796,6 +819,10 @@
         {
           "type": "appx_remove",
           "displayNamePrefix": "Microsoft.OutlookForWindows"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "OutlookPWA"
         }
       ]
     },
@@ -820,6 +847,10 @@
         {
           "type": "appx_remove",
           "displayNamePrefix": "MicrosoftWindows.Client.WebExperience"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WidgetsPlatformRuntime"
         }
       ]
     },
@@ -933,6 +964,10 @@
         {
           "type": "appx_remove",
           "displayNamePrefix": "Microsoft.Xbox.TCUI"
+        },
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.XboxGameCallableUI"
         }
       ],
       "reversible": true,
@@ -1158,6 +1193,303 @@
       ],
       "reversible": true,
       "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "sysapp.suggestions",
+      "name": "Öneriler ve reklamlar",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Windows'un öneri, ipucu ve reklam gösteren, önerilen uygulamaları kendiliğinden kuran parçası.",
+      "breaksIfRemoved": [
+        "kilit ekranı ve masaüstündeki Windows Spotlight resimleri"
+      ],
+      "en": {
+        "name": "Suggestions and ads",
+        "category": "System app",
+        "description": "The part of Windows that shows suggestions, tips and ads and installs suggested apps by itself.",
+        "breaksIfRemoved": [
+          "Windows Spotlight pictures on the lock screen and desktop"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.ContentDeliveryManager"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.ai",
+      "name": "Windows yapay zekâ parçaları",
+      "category": "Sistem uygulaması",
+      "risk": "medium",
+      "defaultSelected": false,
+      "appliesTo": {
+        "win10": false,
+        "win11": true
+      },
+      "description": "Recall ve Click to Do'nun kullandığı Windows 11 parçası.",
+      "breaksIfRemoved": [
+        "Recall, Click to Do ve anlama dayalı arama"
+      ],
+      "en": {
+        "name": "Windows AI parts",
+        "category": "System app",
+        "description": "The Windows 11 part used by Recall and Click to Do.",
+        "breaksIfRemoved": [
+          "Recall, Click to Do and semantic search"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "MicrosoftWindows.Client.CoreAI"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.parental",
+      "name": "Ebeveyn denetimleri",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Microsoft aile hesaplarının bu bilgisayardaki süre ve içerik sınırları.",
+      "breaksIfRemoved": [
+        "çocuk hesapları için süre sınırı ve etkinlik raporu"
+      ],
+      "en": {
+        "name": "Parental controls",
+        "category": "System app",
+        "description": "Time and content limits of Microsoft family accounts on this PC.",
+        "breaksIfRemoved": [
+          "time limits and activity reports for child accounts"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.ParentalControls"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.takeatest",
+      "name": "Sınav tarayıcısı",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Okullardaki çevrimiçi sınavlar için kilitli tarayıcı.",
+      "en": {
+        "name": "Take a Test",
+        "category": "System app",
+        "description": "Locked-down browser for online exams in schools."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.SecureAssessmentBrowser"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.people",
+      "name": "Kişiler paneli",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Görev çubuğundaki eski Kişiler özelliği.",
+      "en": {
+        "name": "People panel",
+        "category": "System app",
+        "description": "The old People feature on the taskbar."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.PeopleExperienceHost"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.kiosk",
+      "name": "Kiosk kilit ekranı",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Tek uygulama çalıştıran mağaza ve sergi bilgisayarlarının kilit ekranı. Normal kilit ekranı kalır.",
+      "breaksIfRemoved": [
+        "kiosk modu"
+      ],
+      "en": {
+        "name": "Kiosk lock screen",
+        "category": "System app",
+        "description": "Lock screen of shop and exhibition PCs that run a single app. The normal lock screen stays.",
+        "breaksIfRemoved": [
+          "kiosk mode"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.AssignedAccessLockApp"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.eyecontrol",
+      "name": "Gözle denetim",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Windows'u göz izleme cihazıyla kullanma.",
+      "breaksIfRemoved": [
+        "göz izleme cihazıyla kullanım"
+      ],
+      "en": {
+        "name": "Eye control",
+        "category": "System app",
+        "description": "Using Windows with an eye tracking device.",
+        "breaksIfRemoved": [
+          "use with an eye tracking device"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.ECApp"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.narrator",
+      "name": "Ekran Okuyucusu tanıtımı",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Ekran Okuyucusu'nun ilk kullanım rehberi. Ekran Okuyucusu kalır.",
+      "en": {
+        "name": "Narrator introduction",
+        "category": "System app",
+        "description": "First-use guide of Narrator. Narrator itself stays."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.NarratorQuickStart"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.edgedevtools",
+      "name": "Eski Edge geliştirici araçları",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Eski Edge için uzaktan hata ayıklama. Bugünkü tarayıcılar kullanmaz.",
+      "en": {
+        "name": "Old Edge developer tools",
+        "category": "System app",
+        "description": "Remote debugging for the old Edge. Current browsers do not use it."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.MicrosoftEdgeDevToolsClient"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.barcode",
+      "name": "Barkod kamera önizlemesi",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Kamerayı barkod okuyucu olarak kullanan mağaza uygulamaları için.",
+      "en": {
+        "name": "Barcode camera preview",
+        "category": "System app",
+        "description": "For shop apps that use the camera as a barcode scanner."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Windows.CBSPreview"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.egpu",
+      "name": "Harici ekran kartı çıkarma penceresi",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Harici ekran kartı çıkarılırken açılan pencere.",
+      "breaksIfRemoved": [
+        "harici ekran kartını güvenle çıkarma penceresi"
+      ],
+      "en": {
+        "name": "External graphics card eject dialog",
+        "category": "System app",
+        "description": "Dialog shown when an external graphics card is ejected.",
+        "breaksIfRemoved": [
+          "the dialog for safely ejecting an external graphics card"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.XGpuEjectDialog"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.dialogs",
+      "name": "Küçük öneri pencereleri",
+      "category": "Sistem uygulaması",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Uygulamaların görev çubuğuna sabitlenmek istemesi ve kitaplığa klasör önerilmesi için iki pencere. Elle sabitleme çalışır.",
+      "en": {
+        "name": "Small suggestion dialogs",
+        "category": "System app",
+        "description": "Two dialogs: apps asking to be pinned to the taskbar, and folder suggestions for libraries. Pinning by hand works."
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.Windows.PinningConfirmationDialog"
+        },
+        {
+          "type": "system_app_remove",
+          "name": "F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE"
+        }
+      ]
+    },
+    {
+      "id": "sysapp.hello",
+      "name": "Yüz ve parmak izi kurulumu",
+      "category": "Sistem uygulaması",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows Hello ile yüz ve parmak izi tanıtma pencereleri. Hazır seçenekler bunu kaldırmaz.",
+      "breaksIfRemoved": [
+        "yüz ya da parmak iziyle oturum açmayı kurma"
+      ],
+      "en": {
+        "name": "Face and fingerprint setup",
+        "category": "System app",
+        "description": "Windows Hello dialogs for adding a face or fingerprint. The presets do not remove it.",
+        "breaksIfRemoved": [
+          "setting up sign-in with a face or fingerprint"
+        ]
+      },
+      "actions": [
+        {
+          "type": "system_app_remove",
+          "name": "Microsoft.BioEnrollment"
+        }
+      ]
     },
     {
       "id": "cap.wordpad",
@@ -1433,6 +1765,7 @@
         "appx.cortana",
         "appx.3dviewer",
         "appx.clipchamp",
+        "appx.flip",
         "appx.teams",
         "appx.devhome",
         "appx.family",
@@ -1477,6 +1810,7 @@
         "appx.zunemusic",
         "appx.zunevideo",
         "appx.clipchamp",
+        "appx.flip",
         "appx.teams",
         "appx.skype",
         "appx.people",
@@ -1500,6 +1834,18 @@
         "appx.paint",
         "appx.notepad",
         "appx.terminal",
+        "sysapp.suggestions",
+        "sysapp.ai",
+        "sysapp.parental",
+        "sysapp.takeatest",
+        "sysapp.people",
+        "sysapp.kiosk",
+        "sysapp.eyecontrol",
+        "sysapp.narrator",
+        "sysapp.edgedevtools",
+        "sysapp.barcode",
+        "sysapp.egpu",
+        "sysapp.dialogs",
         "cap.wordpad",
         "cap.quickassist",
         "cap.stepsrecorder",
@@ -1544,6 +1890,7 @@
         "appx.zunemusic",
         "appx.zunevideo",
         "appx.clipchamp",
+        "appx.flip",
         "appx.teams",
         "appx.skype",
         "appx.people",
@@ -1567,6 +1914,18 @@
         "appx.paint",
         "appx.notepad",
         "appx.terminal",
+        "sysapp.suggestions",
+        "sysapp.ai",
+        "sysapp.parental",
+        "sysapp.takeatest",
+        "sysapp.people",
+        "sysapp.kiosk",
+        "sysapp.eyecontrol",
+        "sysapp.narrator",
+        "sysapp.edgedevtools",
+        "sysapp.barcode",
+        "sysapp.egpu",
+        "sysapp.dialogs",
         "cap.wordpad",
         "cap.quickassist",
         "cap.stepsrecorder",

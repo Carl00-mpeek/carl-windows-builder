@@ -30,13 +30,18 @@ pub const LICENSES_URL: &str =
     "https://github.com/Carl00-mpeek/carl-windows-builder/blob/main/THIRD-PARTY.md";
 
 /// Ilk acilista calisacak komut; ek secilmediyse `None`.
-pub fn first_logon_command(cfg: &BuildConfig) -> Option<String> {
+pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<String> {
     let mut args = String::new();
     if cfg.power_plan {
         args.push_str(" -PowerPlan");
     }
     if cfg.islc {
         args.push_str(" -Islc");
+    }
+    // Windows kurulumu kapatilan Update servisini geri aciyor. Otomatik kurulum yoksa
+    // bu betigi calistiracak bir sey de yok.
+    if cfg.unattend.enabled && tel_ids.iter().any(|i| i == "sys.windowsupdate") {
+        args.push_str(" -UpdateOff");
     }
     (!args.is_empty()).then(|| {
         format!(
@@ -47,7 +52,7 @@ pub fn first_logon_command(cfg: &BuildConfig) -> Option<String> {
 
 /// Uzun islem baslamadan eksikleri bildirir.
 pub fn check(cfg: &BuildConfig) -> Result<()> {
-    if (cfg.wants_carlui() || first_logon_command(cfg).is_some()) && !cfg.unattend.enabled {
+    if (cfg.wants_carlui() || cfg.power_plan || cfg.islc) && !cfg.unattend.enabled {
         return Err(anyhow!(t(
             "carlui, power_plan ve islc icin unattend.enabled acik olmali.",
             "carlui, power_plan and islc need unattend.enabled to be on."
@@ -297,15 +302,22 @@ mod tests {
     #[test]
     fn command_follows_choices() {
         let mut cfg = BuildConfig::sample();
-        assert!(first_logon_command(&cfg).is_none());
+        let update = ["sys.windowsupdate".to_string()];
+        let cmd = |cfg: &BuildConfig, tel: &[String]| first_logon_command(cfg, tel);
+        assert!(cmd(&cfg, &[]).is_none());
+        assert!(cmd(&cfg, &update).unwrap().ends_with("ps1 -UpdateOff"));
         cfg.power_plan = true;
-        assert!(first_logon_command(&cfg).unwrap().ends_with(" -PowerPlan"));
+        assert!(cmd(&cfg, &[]).unwrap().ends_with("ps1 -PowerPlan"));
         assert!(check(&cfg).is_ok());
         cfg.islc = true;
-        let cmd = first_logon_command(&cfg).unwrap();
-        assert!(cmd.ends_with(" -PowerPlan -Islc"));
+        let all = cmd(&cfg, &update).unwrap();
+        assert!(all.ends_with("ps1 -PowerPlan -Islc -UpdateOff"));
         cfg.unattend.enabled = false;
         assert!(check(&cfg).is_err());
+        // Update'i kapatmak otomatik kurulumu zorunlu kilmaz.
+        (cfg.power_plan, cfg.islc, cfg.carlui) = (false, false, false);
+        assert!(check(&cfg).is_ok());
+        assert!(cmd(&cfg, &update).is_none());
     }
 
     #[test]

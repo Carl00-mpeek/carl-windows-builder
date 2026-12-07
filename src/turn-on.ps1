@@ -7,7 +7,7 @@ $services = 'HKLM:\SYSTEM\CurrentControlSet\Services'
 $policies = 'HKLM:\SOFTWARE\Policies\Microsoft'
 # Start values of an unchanged Windows.
 $updateStart = [ordered]@{ wuauserv = 3; UsoSvc = 2; WaaSMedicSvc = 3 }
-$defenderStart = [ordered]@{ WinDefend = 2; WdNisSvc = 3; WdNisDrv = 3; WdFilter = 0; Sense = 3 }
+$defenderStart = [ordered]@{ WinDefend = 2; MDCoreSvc = 2; WdNisSvc = 3; WdNisDrv = 3; WdFilter = 0; Sense = 3 }
 
 function Set-Start($values) {
     foreach ($name in $values.Keys) {

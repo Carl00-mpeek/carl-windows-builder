@@ -1,7 +1,7 @@
 # Runs once, at the first sign-in to the new Windows. Started by autounattend.xml.
 # The ISLC file on the desktop runs it again with -Islc to restore the ISLC settings.
 # Keep this file ASCII: Windows PowerShell reads files without a BOM as ANSI.
-param([switch]$PowerPlan, [switch]$Islc)
+param([switch]$PowerPlan, [switch]$Islc, [switch]$UpdateOff)
 
 # CarlUI Tools runs this script without a file; there is no folder for the log then.
 if ($PSScriptRoot) { Start-Transcript -Path (Join-Path $PSScriptRoot 'cwb-first-logon.log') -Force | Out-Null }
@@ -95,6 +95,12 @@ if ($Islc -and (Test-Path $exe)) {
         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority 4
     Register-ScheduledTask -TaskName 'ISLC' -Action $action -Trigger $trigger -Principal $users -Settings $settings -Force
     Start-ScheduledTask -TaskName 'ISLC'
+}
+
+if ($UpdateOff) {
+    # Windows setup turns this service back on to look for drivers and updates.
+    # It is not stopped here: an installation may still be running. It stays off after that.
+    sc.exe config wuauserv start= disabled
 }
 
 if ($PSScriptRoot) { Stop-Transcript | Out-Null }

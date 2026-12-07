@@ -177,6 +177,16 @@ impl OfflineHives {
         Ok(())
     }
 
+    /// Bir anahtarin dogrudan alt anahtarlarinin adlari. Anahtar yoksa bos.
+    pub fn subkeys(&mut self, hive: Hive, subkey: &str) -> Result<Vec<String>> {
+        self.load(hive)?;
+        let key = self.full_key(hive, subkey);
+        Ok(key
+            .strip_prefix(r"HKLM\")
+            .map(|path| access::subkeys(access::HKLM, path))
+            .unwrap_or_default())
+    }
+
     pub fn service_exists(&mut self, service: &str) -> bool {
         self.load(Hive::System).is_ok() && key_exists(&self.service_key(service))
     }
@@ -475,7 +485,7 @@ mod access {
         }
     }
 
-    fn subkeys(root: Handle, path: &str) -> Vec<String> {
+    pub fn subkeys(root: Handle, path: &str) -> Vec<String> {
         let mut names = Vec::new();
         let Some(key) = open(root, path, ENUMERATE) else {
             return names;

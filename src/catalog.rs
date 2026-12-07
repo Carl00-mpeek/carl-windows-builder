@@ -100,6 +100,9 @@ pub enum Action {
         #[serde(rename = "displayNamePrefix")]
         display_name_prefix: String,
     },
+    /// Sistem uygulamasinin kurulmasini engelle (paket adi, surumsuz).
+    #[serde(rename = "system_app_remove")]
+    SystemAppRemove { name: String },
     /// Capability kaldir.
     #[serde(rename = "capability_remove")]
     CapabilityRemove { name: String },
@@ -324,8 +327,11 @@ mod tests {
             p.select.clone()
         };
         let all = |cat: &Catalog| cat.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        // Yuz ve parmak izi kurulumu dizustu bilgisayarlar icin kalir.
+        let mut wanted = all(&apps);
+        wanted.retain(|i| i != "sysapp.hello");
         for id in ["carlui-recommend", "carlui-performance"] {
-            assert_eq!(select(&apps, id), all(&apps));
+            assert_eq!(select(&apps, id), wanted);
         }
         assert_eq!(select(&tel, "carlui-performance"), all(&tel));
         let recommend = select(&tel, "carlui-recommend");

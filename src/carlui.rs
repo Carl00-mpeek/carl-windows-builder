@@ -203,6 +203,12 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
 {specialize_runsync}    </component>
   </settings>
   <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <InputLocale>{region}</InputLocale>
+      <SystemLocale>{region}</SystemLocale>
+      <UILanguage>{locale}</UILanguage>
+      <UserLocale>{region}</UserLocale>
+    </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
@@ -242,9 +248,11 @@ mod tests {
             region: "tr-TR".into(),
             ..Default::default()
         });
-        assert_eq!(xml.matches("<UILanguage>en-US</UILanguage>").count(), 2);
+        // Windows 11 kurulumu windowsPE'deki bolgeyi yeni Windows'a tasimiyor;
+        // oobeSystem'de de olmali.
+        assert_eq!(xml.matches("<UILanguage>en-US</UILanguage>").count(), 3);
         for tag in ["InputLocale", "SystemLocale", "UserLocale"] {
-            assert!(xml.contains(&format!("<{tag}>tr-TR</{tag}>")));
+            assert_eq!(xml.matches(&format!("<{tag}>tr-TR</{tag}>")).count(), 2);
         }
     }
 }

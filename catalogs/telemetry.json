@@ -143,6 +143,11 @@
         },
         {
           "type": "service_set",
+          "service": "MDCoreSvc",
+          "start": 4
+        },
+        {
+          "type": "service_set",
           "service": "WdNisSvc",
           "start": 4
         },
@@ -182,6 +187,10 @@
         {
           "type": "service_delete",
           "service": "WinDefend"
+        },
+        {
+          "type": "service_delete",
+          "service": "MDCoreSvc"
         },
         {
           "type": "service_delete",
@@ -526,6 +535,10 @@
         },
         {
           "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser Exp"
+        },
+        {
+          "type": "task_delete",
           "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater"
         }
       ],
@@ -627,6 +640,10 @@
         {
           "type": "task_delete",
           "path": "\\Microsoft\\Windows\\Device Information\\Device"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Device Information\\Device User"
         }
       ]
     },
@@ -724,6 +741,50 @@
       ]
     },
     {
+      "id": "tel.recall",
+      "name": "Recall ve Click to Do",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Copilot+ bilgisayarlarda ekranınızın görüntülerini düzenli olarak kaydeden Recall ve ekrandakileri inceleyen Click to Do kapatılır.",
+      "appliesTo": {
+        "win10": false,
+        "win11": true,
+        "minBuild": 26100
+      },
+      "en": {
+        "name": "Recall and Click to Do",
+        "category": "Privacy",
+        "description": "Turns off Recall, which regularly saves pictures of your screen on Copilot+ PCs, and Click to Do, which looks at what is on the screen."
+      },
+      "actions": [
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "AllowRecallEnablement",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableAIDataAnalysis",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableClickToDo",
+          "kind": "DWORD",
+          "value": 1
+        }
+      ]
+    },
+    {
       "id": "tel.tailored",
       "name": "Kişiye özel öneriler",
       "category": "Gizlilik",
@@ -800,6 +861,179 @@
           "value": 0
         }
       ]
+    },
+    {
+      "id": "tel.cloudcontent",
+      "name": "WhatsApp, Adobe ve Outlook simgeleri",
+      "category": "Gizlilik",
+      "risk": "low",
+      "defaultSelected": true,
+      "description": "Windows'un ilk açılışta Microsoft'tan indirip Başlat menüsüne ve görev çubuğuna koyduğu reklam simgeleri: WhatsApp, Adobe Express, LinkedIn, Solitaire, Outlook gibi. Kapatınca Windows Spot Işığı masaüstü resimleri de gelmeyebilir.",
+      "appliesTo": {
+        "win10": false,
+        "win11": true,
+        "minBuild": 22000
+      },
+      "en": {
+        "name": "WhatsApp, Adobe and Outlook icons",
+        "category": "Privacy",
+        "description": "Promoted icons that Windows downloads from Microsoft at first sign-in and puts in the Start menu and on the taskbar, such as WhatsApp, Adobe Express, LinkedIn, Solitaire and Outlook. If you turn this off, Windows spotlight desktop pictures may not appear either."
+      },
+      "actions": [
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableCloudOptimizedContent",
+          "kind": "DWORD",
+          "value": 1
+        }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "tel.websearch",
+      "name": "Başlat'ta web araması",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Başlat menüsünde ve görev çubuğunda arama yaparken çıkan Bing web sonuçları ve önerileri. Kapatınca arama yalnızca bilgisayardaki uygulama, ayar ve dosyaları gösterir.",
+      "en": {
+        "name": "Web search in Start",
+        "category": "Privacy",
+        "description": "Bing web results and suggestions shown when you search in the Start menu or on the taskbar. If you turn this off, search shows only the apps, settings and files on the PC."
+      },
+      "actions": [
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "DisableSearchBoxSuggestions",
+          "kind": "DWORD",
+          "value": 1
+        }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "tel.suggestions",
+      "name": "Windows reklamları ve önerileri",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Başlat menüsünde, kilit ekranında, Ayarlar'da, Dosya Gezgini'nde ve bildirimlerde çıkan reklam, ipucu ve öneriler. Güncelleme sonrası açılan tanıtım ve \"cihazınızı ayarlamayı bitirin\" ekranları da buna dahil.",
+      "en": {
+        "name": "Windows ads and suggestions",
+        "category": "Privacy",
+        "description": "Ads, tips and suggestions in the Start menu, on the lock screen, in Settings, in File Explorer and in notifications. Includes the welcome screen after updates and the \"finish setting up your device\" screen."
+      },
+      "actions": [
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SystemPaneSuggestionsEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SoftLandingEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "RotatingLockScreenOverlayEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-310093Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338387Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338389Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338393Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-353694Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-353696Enabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_IrisRecommendations",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_AccountNotifications",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSyncProviderNotifications",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement",
+          "name": "ScoobeSystemSettingEnabled",
+          "kind": "DWORD",
+          "value": 0
+        }
+      ],
+      "reversible": true
     },
     {
       "id": "tel.input",
@@ -905,8 +1139,12 @@
         "tel.feedback",
         "tel.advertising",
         "tel.activityfeed",
+        "tel.recall",
         "tel.tailored",
         "tel.contentdelivery",
+        "tel.cloudcontent",
+        "tel.websearch",
+        "tel.suggestions",
         "tel.input"
       ]
     },
@@ -926,8 +1164,12 @@
         "tel.feedback",
         "tel.advertising",
         "tel.activityfeed",
+        "tel.recall",
         "tel.tailored",
         "tel.contentdelivery",
+        "tel.cloudcontent",
+        "tel.websearch",
+        "tel.suggestions",
         "tel.input",
         "tel.edge",
         "sys.windowsupdate"
@@ -954,8 +1196,12 @@
         "tel.feedback",
         "tel.advertising",
         "tel.activityfeed",
+        "tel.recall",
         "tel.tailored",
         "tel.contentdelivery",
+        "tel.cloudcontent",
+        "tel.websearch",
+        "tel.suggestions",
         "tel.input",
         "tel.edge"
       ]

@@ -15,6 +15,7 @@ const DELETABLE_SERVICES: &[&str] = &[
     "DiagTrack",
     "MicrosoftEdgeElevationService",
     "WinDefend",
+    "MDCoreSvc",
     "WdNisSvc",
     "WdNisDrv",
     "WdFilter",
@@ -95,6 +96,30 @@ const VITAL_APPX: &[&str] = &[
     "MicrosoftWindows.Client.Core",
 ];
 
+/// Kurulmasi engellenebilen sistem uygulamalari. Listede olmayan sunulmaz:
+/// orn. UndockedDevKit, Client.Core ya da CloudExperienceHost yoksa Windows
+/// kurulumu bitmez. AIFabric adina ragmen Dosya Gezgini ile "Birlikte ac"in
+/// kullandigi ortak pakettir; AugLoop da ayni turdendir.
+const REMOVABLE_SYSTEM_APPS: &[&str] = &[
+    // Kitapliga klasor onerme penceresi; paketin adi yalnizca GUID.
+    "F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE",
+    "Microsoft.BioEnrollment",
+    "Microsoft.ECApp",
+    "Microsoft.MicrosoftEdgeDevToolsClient",
+    "Microsoft.Windows.AssignedAccessLockApp",
+    "Microsoft.Windows.CallingShellApp",
+    "Microsoft.Windows.ContentDeliveryManager",
+    "Microsoft.Windows.NarratorQuickStart",
+    "Microsoft.Windows.ParentalControls",
+    "Microsoft.Windows.PeopleExperienceHost",
+    "Microsoft.Windows.PinningConfirmationDialog",
+    "Microsoft.Windows.SecureAssessmentBrowser",
+    "Microsoft.Windows.XGpuEjectDialog",
+    "Microsoft.XboxGameCallableUI",
+    "MicrosoftWindows.Client.CoreAI",
+    "Windows.CBSPreview",
+];
+
 const VITAL_CAPABILITIES: &[&str] = &[
     "DirectX.Configuration.Database",
     "Language.",
@@ -161,6 +186,7 @@ pub fn danger(action: &Action) -> Option<String> {
         Action::AppxRemove {
             display_name_prefix,
         } => overlaps(VITAL_APPX, display_name_prefix),
+        Action::SystemAppRemove { name } => !listed(REMOVABLE_SYSTEM_APPS, name),
         Action::CapabilityRemove { name } => overlaps(VITAL_CAPABILITIES, name),
         Action::FeatureDisable { name, .. } => listed(VITAL_FEATURES, name),
         Action::TaskDelete { path } => {
@@ -194,6 +220,7 @@ fn describe(action: &Action) -> String {
         Action::AppxRemove {
             display_name_prefix: name,
         }
+        | Action::SystemAppRemove { name }
         | Action::CapabilityRemove { name }
         | Action::FeatureDisable { name, .. } => tr!(
             "{name} bileşenini kaldırmak",
@@ -278,6 +305,22 @@ mod tests {
         assert_eq!(wu.actions.len(), 1);
         assert!(wu.remove_actions.is_empty());
         assert_eq!(cat.blocked.len(), 6);
+    }
+
+    #[test]
+    fn needed_system_apps_stay() {
+        for (name, blocked) in [
+            ("Microsoft.Windows.ParentalControls", false),
+            ("MicrosoftWindows.UndockedDevKit", true),
+            ("MicrosoftWindows.Client.Core", true),
+            ("Microsoft.Windows.CloudExperienceHost", true),
+            ("Microsoft.AIFabric.CBS.1.6", true),
+            ("Microsoft.Windows.AugLoop.CBS", true),
+            ("Microsoft.Windows.", true),
+        ] {
+            let name = name.to_string();
+            assert_eq!(danger(&Action::SystemAppRemove { name }).is_some(), blocked);
+        }
     }
 
     #[test]

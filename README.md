@@ -26,8 +26,13 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 ## What it does
 
 - Removes apps and optional features you pick from a list, including the Microsoft Store and Xbox
+- Keeps system apps Windows does not need from being installed. Only those on a fixed list can be
+  chosen; the ones Windows needs are not offered
 - Two presets: **CarlUI Recommend** and **CarlUI Performance**, see [Presets](#presets)
 - Turns off telemetry, using the settings Microsoft documents
+- Turns off Windows ads and suggestions, and keeps promoted icons such as WhatsApp, Adobe Express
+  and LinkedIn out of the Windows 11 Start menu
+- Turns off Bing web results in Start menu search
 - Optionally turns off or removes Windows Update, Defender and OneDrive, and removes
   Edge. The **Recommended** button does not touch any of these; the two presets do
 - Lists the Windows updates that fit the ISO, downloads the one you pick from Microsoft
@@ -92,10 +97,11 @@ turn any item on or off.
 | | CarlUI Recommend | CarlUI Performance |
 |---|---|---|
 | Apps in the list, including Edge, the Store and Xbox | Removed | Removed |
+| System apps in the list | Not installed, except face and fingerprint setup | Not installed, except face and fingerprint setup |
 | Windows Update | Off | Off |
 | Defender | On | Off |
 | OneDrive | On | Off |
-| Telemetry | All items off | All items off |
+| Telemetry, ads and suggestions | All items off | All items off |
 | CarlUI, latest release | Added | Added |
 | CarlUI - Performance power plan and ISLC | Not added | Added |
 
@@ -193,9 +199,20 @@ and `unattend` yourself, with `unattend.locale` matching the ISO.
 
 ## Limitations
 
-- A full build was checked with a Windows 10 22H2 ISO. Installing Windows from the new ISO, and
-  a full build with a Windows 11 ISO, have not been tried yet. Always try the new ISO in a virtual
-  machine first.
+- Full builds were checked with a Windows 10 22H2 ISO and a Windows 11 26H2 ISO. Windows 11
+  was also installed from the new ISO in a virtual machine, with CarlUI Performance. It has not been
+  installed on a real PC, and Windows 10 has not been installed at all. Always try the new ISO in a
+  virtual machine first.
+- That installation showed an old-looking File Explorer and an "Open with" window that did not open.
+  0.5.2 fixes the cause, but Windows has not been installed again from an ISO made with 0.5.2.
+- CarlUI 1.5.7 does not start on a new Windows, because `VCRUNTIME140.dll` is missing there. Install the
+  [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) first, then CarlUI.
+- With Windows Update off, Windows setup can still install a few updates and drivers while the PC
+  is online. cwb turns the service off again at the first sign-in, but only if automatic setup
+  (`autounattend.xml`) is on.
+- `sfc` reports the installer files of removed apps in `Windows\InboxApps` as missing. This is expected.
+- The files of system apps stay in `Windows\SystemApps`, because deleting them can break Windows
+  updates. This saves almost no space, and a later update may install the apps again.
 - CarlUI - Performance uses more electricity while plugged in. On battery it works like Balanced.
 - Installing Store apps with CarlUI Tools has not been tested yet on a Windows without the Store,
   so the Store may not come back once it is removed. It uses the install service of Windows, which

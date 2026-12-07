@@ -3,7 +3,7 @@
 use crate::catalog::{Action, Item, RegKind};
 use crate::dism::{self, AppxEntry};
 use crate::plan::{Report, Status};
-use crate::registry::{hive_from_str, OfflineHives};
+use crate::registry::{hive_from_str, Hive, OfflineHives};
 use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Result};
@@ -23,6 +23,32 @@ pub struct Applier<'a> {
 
 fn contains(list: &Option<Vec<String>>, name: &str) -> bool {
     list.iter().flatten().any(|n| n.eq_ignore_ascii_case(name))
+}
+
+/// Windows 11 bazi uygulamalari (Copilot, Microsoft Start) provisioned listesinde
+/// degil, burada kurulum dosyasi olarak tutar.
+const INBOX_APPS: &str = "Windows/InboxApps";
+
+const APPX_STORE: &str = r"Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore";
+
+/// `Ad_surum_mimari_kaynak_yayinci` -> `Ad_yayinci`; ad tutmuyorsa None.
+fn family_if_named(full_name: &str, name: &str) -> Option<String> {
+    let (found, rest) = full_name.split_once('_')?;
+    let (_, publisher) = rest.rsplit_once('_')?;
+    found
+        .eq_ignore_ascii_case(name)
+        .then(|| format!("{found}_{publisher}"))
+}
+
+/// Adi onekle (kucuk harf) baslayan InboxApps dosyalari.
+fn inbox_files(mnt: &Path, prefix: &str) -> Vec<String> {
+    std::fs::read_dir(mnt.join(INBOX_APPS))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.to_ascii_lowercase().starts_with(prefix))
+        .collect()
 }
 
 impl<'a> Applier<'a> {
@@ -72,6 +98,7 @@ impl<'a> Applier<'a> {
             Action::AppxRemove {
                 display_name_prefix,
             } => self.appx_remove(display_name_prefix),
+            Action::SystemAppRemove { name } => self.system_app_remove(name),
             Action::CapabilityRemove { name } => {
                 let d = tr!("capability kaldir: {name}", "remove capability: {name}");
                 self.hives.unload_all()?;
@@ -175,21 +202,49 @@ impl<'a> Applier<'a> {
             Action::Deprovision {
                 package_family_name,
             } => {
-                let key = format!(
-                    r"Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\{package_family_name}"
-                );
-                let d = format!("deprovision: {package_family_name}");
                 if !self.dry_run {
-                    // Bos anahtar olustur.
-                    self.hives
-                        .set_dword(crate::registry::Hive::Software, &key, "CWB", 1)?;
-                    // CWB isaret degerini kaldir; anahtar kalsin.
-                    self.hives
-                        .delete_value(crate::registry::Hive::Software, &key, "CWB")?;
+                    self.deprovision(package_family_name)?;
                 }
-                Ok(d)
+                Ok(format!("deprovision: {package_family_name}"))
             }
         }
+    }
+
+    /// Bos Deprovisioned anahtari: Windows paketi sonradan geri kurmaz.
+    fn deprovision(&mut self, family: &str) -> Result<()> {
+        let key = format!(r"{APPX_STORE}\Deprovisioned\{family}");
+        self.hives.set_dword(Hive::Software, &key, "CWB", 1)?;
+        self.hives.delete_value(Hive::Software, &key, "CWB")
+    }
+
+    /// Windows kurulumu sistem uygulamalarini InboxApplications kayitlarindan
+    /// kurar; kaydi olmayan kurulmaz. Dosyalar bilerek kalir: bilesen deposuna
+    /// aittirler, silmek onu bozar ve guncellemeler hata verir.
+    fn system_app_remove(&mut self, name: &str) -> Result<String> {
+        let inbox = format!(r"{APPX_STORE}\InboxApplications");
+        let found: Vec<(String, String)> = self
+            .hives
+            .subkeys(Hive::Software, &inbox)?
+            .into_iter()
+            .filter_map(|full| family_if_named(&full, name).map(|family| (full, family)))
+            .collect();
+        if found.is_empty() {
+            return Ok(tr!(
+                "sistem uygulamasi {name}: imajda yok (atlandi)",
+                "system app {name}: not in the image (skipped)"
+            ));
+        }
+        if !self.dry_run {
+            for (full, family) in &found {
+                self.hives
+                    .delete_key(Hive::Software, &format!(r"{inbox}\{full}"))?;
+                self.deprovision(family)?;
+            }
+        }
+        Ok(tr!(
+            "sistem uygulamasi kurulmayacak: {name}",
+            "system app will not be installed: {name}"
+        ))
     }
 
     fn reg_set(
@@ -245,8 +300,9 @@ impl<'a> Applier<'a> {
             })
             .filter_map(|p| p.package_name.clone())
             .collect();
+        let inbox = inbox_files(&self.mnt, &pfx);
 
-        if matches.is_empty() {
+        if matches.is_empty() && inbox.is_empty() {
             return Ok(tr!(
                 "appx {prefix}: imajda yok (atlandi)",
                 "appx {prefix}: not in the image (skipped)"
@@ -257,18 +313,21 @@ impl<'a> Applier<'a> {
             "remove appx: {prefix} -> {} package(s)",
             matches.len()
         );
-        if !self.dry_run {
+        if !self.dry_run && !matches.is_empty() {
             self.hives.unload_all()?;
             for pkg in &matches {
                 dism::remove_provisioned_appx(&self.mnt, pkg)?;
             }
         }
-        Ok(d)
+        let mut done = vec![d];
+        for file in inbox {
+            done.push(self.file_delete(&format!("{INBOX_APPS}/{file}"))?);
+        }
+        Ok(done.join("; "))
     }
 
     /// Zamanlanmis gorevi offline siler: TaskCache Tree/Tasks anahtarlari + XML dosyasi.
     fn task_delete(&mut self, task_path: &str) -> Result<String> {
-        use crate::registry::Hive;
         let rel = task_path.trim_start_matches('\\');
         let tree_key =
             format!(r"Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\{rel}");
@@ -334,5 +393,47 @@ impl<'a> Applier<'a> {
             ))
         })?;
         Ok(d)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_apps_are_matched_by_exact_name() {
+        let full = "MicrosoftWindows.Client.CoreAI_1000.26100.9457.0_x64__cw5n1h2txyewy";
+        assert_eq!(
+            family_if_named(full, "microsoftwindows.client.coreai").as_deref(),
+            Some("MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy")
+        );
+        assert_eq!(family_if_named(full, "MicrosoftWindows.Client.Core"), None);
+        let full = "Windows.CBSPreview_10.0.1_neutral_neutral_cw5n1h2txyewy";
+        assert_eq!(
+            family_if_named(full, "Windows.CBSPreview").as_deref(),
+            Some("Windows.CBSPreview_cw5n1h2txyewy")
+        );
+    }
+
+    #[test]
+    fn inbox_files_are_found_by_prefix() {
+        let mnt = std::env::temp_dir().join(format!("cwb-inbox-{}", std::process::id()));
+        let dir = mnt.join(INBOX_APPS);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in [
+            "Microsoft.Copilot_x.msix",
+            "Microsoft.Copilot_x.xml",
+            "Other.msix",
+        ] {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        let mut found = inbox_files(&mnt, "microsoft.copilot");
+        found.sort();
+        std::fs::remove_dir_all(&mnt).unwrap();
+        assert_eq!(
+            found,
+            ["Microsoft.Copilot_x.msix", "Microsoft.Copilot_x.xml"]
+        );
+        assert!(inbox_files(&mnt, "microsoft.copilot").is_empty());
     }
 }
