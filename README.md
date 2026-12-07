@@ -17,9 +17,8 @@ Get the latest version from the
 
 | File | Use |
 |---|---|
-| `cwb-setup-x64.exe` | Installer |
 | `cwb-portable-x64.exe` | Single file, no installation |
-| `cwb-portable-x64.zip` | Portable version with the catalogs and READMEs |
+| `cwb-portable-x64.zip` | Portable version with the catalogs, READMEs and license texts |
 
 The files are not code-signed, so Windows SmartScreen may show a warning.
 
@@ -29,8 +28,8 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 - Turns off telemetry, using the settings Microsoft documents
 - Optionally turns off or removes Windows Update, Defender and OneDrive, and removes
   Edge. The recommended selection does not touch any of these
-- Optionally downloads the latest cumulative update for the ISO from Microsoft and
-  adds it
+- Lists the Windows updates that fit the ISO, downloads the one you pick from Microsoft
+  and adds it before anything else is changed
 - Adds your own `.msu` / `.cab` updates from a folder
 - Adds CarlUI and installs it at first sign-in
 - Writes `autounattend.xml`: edition, language, local account, and optional skipping
@@ -45,15 +44,22 @@ left out, also in catalogs you add to the `catalogs/` folder yourself.
 
 - Windows 10/11 x64 and administrator rights
 - 30-40 GB of free space, not in a synced folder such as OneDrive
-- Recommended: "Deployment Tools" from the Windows ADK. Without them the new ISO
-  boots on UEFI only
+- A Windows 10 or 11 ISO
+- Recommended: "Deployment Tools" from the
+  [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install).
+  Without them the new ISO boots on UEFI only
+
+Nothing else has to be installed. [THIRD-PARTY.md](THIRD-PARTY.md) lists what you may
+download separately, where it comes from and its license, and the libraries in `cwb.exe`.
 
 ## Usage
 
 1. Open `cwb.exe` and allow administrator rights when asked.
 2. On **Source**, choose the ISO, press **Read ISO** and pick the edition.
-3. On **Apps**, **System** and **Setup**, turn items on and off.
-4. On **Build**, press **Dry run** first, then **Build ISO**.
+3. Optional: pick one of the updates found for the ISO and press **Download and add to
+   ISO**. The updated ISO is saved next to the original and read again automatically.
+4. On **Apps**, **System** and **Setup**, turn items on and off.
+5. On **Build**, press **Dry run** first, then **Build ISO**.
 
 The language (Türkçe / English) is at the bottom left.
 
@@ -61,6 +67,7 @@ On the command line:
 
 ```powershell
 cwb editions --iso C:\ISO\Win11.iso
+cwb updates --iso C:\ISO\Win11.iso --index 1
 cwb apps
 cwb telemetry
 cwb sample-config --out build.json
@@ -86,6 +93,7 @@ cwb cleanup
 | `telemetry_preset`, `telemetry` | The same for `cwb telemetry` |
 | `purge` | Items to remove instead of only turning off, e.g. `"sys.defender"` |
 | `latest_update` | Download and add the latest cumulative update |
+| `update_kb` | With `latest_update`: add this update instead of the latest, e.g. `"KB5066791"` |
 | `updates_dir` | Folder with your own `.msu` / `.cab` files |
 | `carlui_setup` | Path to `CarlUI-Setup.exe` |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |

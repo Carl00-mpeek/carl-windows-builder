@@ -16,9 +16,8 @@ Son sürüm [Releases sayfasında](https://github.com/Carl00-mpeek/carl-windows-
 
 | Dosya | Kullanım |
 |---|---|
-| `cwb-setup-x64.exe` | Kurulum dosyası |
 | `cwb-portable-x64.exe` | Tek dosya, kurulum gerekmez |
-| `cwb-portable-x64.zip` | Kataloglar ve README'lerle birlikte taşınabilir sürüm |
+| `cwb-portable-x64.zip` | Kataloglar, README'ler ve lisans metinleriyle birlikte taşınabilir sürüm |
 
 Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 
@@ -28,7 +27,8 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 - Telemetriyi Microsoft'un belgelediği ayarlarla kapatır
 - İsterseniz Windows Update, Defender ve OneDrive'ı kapatır ya da kaldırır, Edge'i
   kaldırır. Önerilen seçim bunların hiçbirine dokunmaz
-- İsterseniz ISO'ya uygun son toplu güncellemeyi Microsoft'tan indirip ekler
+- ISO'ya uygun Windows güncellemelerini listeler, seçtiğinizi Microsoft'tan indirir ve
+  başka hiçbir şey değişmeden önce ekler
 - Bir klasördeki kendi `.msu` / `.cab` güncellemelerinizi ekler
 - CarlUI'ı ekler ve ilk açılışta kurar
 - `autounattend.xml` yazar: sürüm, dil, yerel hesap, isteğe bağlı olarak Windows 11
@@ -43,15 +43,21 @@ Katalogdaki her öğeyi `src/guard.rs` denetler. Windows'u bozduğu bilinen işl
 
 - Windows 10/11 x64 ve yönetici izni
 - 30-40 GB boş alan; OneDrive gibi eşitlenen bir klasörde olmamalı
-- Önerilen: Windows ADK'nin "Deployment Tools" bölümü. Olmazsa yeni ISO yalnızca
-  UEFI ile açılır
+- Bir Windows 10 ya da 11 ISO'su
+- Önerilen: [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install)'nin
+  "Deployment Tools" bölümü. Olmazsa yeni ISO yalnızca UEFI ile açılır
+
+Başka bir şey kurmanız gerekmez. Ayrıca indirebileceğiniz yazılımlar, kaynakları ve
+lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.md) dosyasındadır.
 
 ## Kullanım
 
 1. `cwb.exe` dosyasını açın, istendiğinde yönetici izni verin.
 2. **Kaynak** sayfasında ISO'yu seçin, **ISO'yu oku**'ya basın ve sürümü seçin.
-3. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
-4. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın.
+3. İsteğe bağlı: ISO için bulunan güncellemelerden birini seçip **İndir ve ISO'ya ekle**'ye
+   basın. Güncel ISO orijinalin yanına kaydedilir ve otomatik olarak yeniden okunur.
+4. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
+5. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın.
 
 Dil (Türkçe / English) sol alttan değişir.
 
@@ -59,6 +65,7 @@ Komut satırında:
 
 ```powershell
 cwb editions --iso C:\ISO\Win11.iso
+cwb updates --iso C:\ISO\Win11.iso --index 1
 cwb apps
 cwb telemetry
 cwb sample-config --out build.json
@@ -84,6 +91,7 @@ cwb cleanup
 | `telemetry_preset`, `telemetry` | Aynısı, `cwb telemetry` listesi için |
 | `purge` | Kapatmak yerine kaldırılacak öğeler, örn. `"sys.defender"` |
 | `latest_update` | Son toplu güncellemeyi indirip ekler |
+| `update_kb` | `latest_update` ile: en yenisi yerine bu güncellemeyi ekler, örn. `"KB5066791"` |
 | `updates_dir` | Kendi `.msu` / `.cab` dosyalarınızın klasörü |
 | `carlui_setup` | `CarlUI-Setup.exe` yolu |
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |

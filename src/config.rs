@@ -65,6 +65,9 @@ pub struct BuildConfig {
     /// Son toplu guncellemeyi Microsoft'tan indirip ekle. Sokumden ONCE.
     #[serde(default)]
     pub latest_update: bool,
+    /// `latest_update` en yenisi yerine bu guncellemeyi eklesin ("KB5066791").
+    #[serde(default)]
+    pub update_kb: Option<String>,
     /// Guncelleme paketleri klasoru (.msu/.cab). Sokumden ONCE eklenir.
     #[serde(default)]
     pub updates_dir: Option<PathBuf>,
@@ -118,10 +121,9 @@ impl BuildConfig {
             telemetry_preset: Some("recommended".to_string()),
             purge: vec![],
             latest_update: false,
+            update_kb: None,
             updates_dir: None,
-            carlui_setup: Some(PathBuf::from(
-                r"C:\CarlUI\CarlUI-Setup.exe",
-            )),
+            carlui_setup: Some(PathBuf::from(r"C:\CarlUI\CarlUI-Setup.exe")),
             carlui_wallpaper: false,
             cleanup_resetbase: true,
             recompress: Some("max".to_string()),

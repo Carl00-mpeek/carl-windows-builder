@@ -18,6 +18,7 @@ mod iso;
 mod lang;
 mod latest;
 mod look;
+mod peek;
 mod plan;
 mod registry;
 mod updates;
@@ -74,6 +75,17 @@ enum Cmd {
         #[arg(long, default_value_t = 1)]
         index: u32,
     },
+    /// Find Windows updates for an ISO at Microsoft
+    Updates {
+        #[arg(long)]
+        iso: Option<PathBuf>,
+        #[arg(long)]
+        wim: Option<PathBuf>,
+        #[arg(long, default_value_t = 1)]
+        index: u32,
+        #[arg(long)]
+        json: bool,
+    },
     /// Uygulama/ozellik katalogunu listele.
     Apps,
     /// Telemetri/gizlilik katalogunu listele.
@@ -120,6 +132,12 @@ fn execute(cmd: Cmd) -> Result<()> {
         Cmd::Gui { handover } => gui::run(handover),
         Cmd::Editions { iso, wim, json } => cmd_editions(iso, wim, json),
         Cmd::Inspect { iso, wim, index } => cmd_inspect(iso, wim, index),
+        Cmd::Updates {
+            iso,
+            wim,
+            index,
+            json,
+        } => cmd_updates(iso, wim, index, json),
         Cmd::Apps => cmd_print_catalog("apps.json", catalog::BUILTIN_APPS),
         Cmd::Telemetry => cmd_print_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY),
         Cmd::SampleConfig { out } => {
@@ -234,6 +252,33 @@ fn cmd_inspect(iso: Option<PathBuf>, wim: Option<PathBuf>, index: u32) -> Result
     Ok(())
 }
 
+fn cmd_updates(iso: Option<PathBuf>, wim: Option<PathBuf>, index: u32, json: bool) -> Result<()> {
+    require_admin()?;
+    let (w, iso_to_dismount) = resolve_wim(iso, wim)?;
+    let res = peek::version(&w, index);
+    if let Some(iso) = iso_to_dismount {
+        let _ = image::dismount_iso(&iso);
+    }
+    let (ver, arch) = res?;
+    let list = latest::list(&ver, arch)?;
+    if json {
+        println!("{}", serde_json::to_string(&list)?);
+        return Ok(());
+    }
+    println!("{}", list.version);
+    if list.offers.is_empty() {
+        util::ok(t(
+            "Imaj zaten guncel, eklenecek guncelleme yok.",
+            "The image is already up to date, nothing to add.",
+        ));
+    }
+    for o in &list.offers {
+        let (y, m, d) = o.date;
+        println!("{}  {y}-{m:02}-{d:02}  {} MB", o.kb, o.size_mb);
+    }
+    Ok(())
+}
+
 fn jval(v: &Option<serde_json::Value>) -> String {
     match v {
         Some(serde_json::Value::Number(n)) => n.to_string(),
@@ -310,15 +355,20 @@ fn resolve_ids(
     ids
 }
 
+fn require_admin() -> Result<()> {
+    if !util::is_elevated() {
+        return Err(anyhow!(tr!("Bu islem yonetici (Administrator) haklari gerektirir. cwb'yi yukseltilmis bir konsoldan calistirin.", "This requires administrator rights. Run cwb from an elevated console."
+        )));
+    }
+    Ok(())
+}
+
 fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     let cfg = config::BuildConfig::from_file(config_path)?;
 
     // --- On kontroller ---
     util::step(t("On kontroller", "Initial checks"));
-    if !util::is_elevated() {
-        return Err(anyhow!(tr!("Bu islem yonetici (Administrator) haklari gerektirir. cwb'yi yukseltilmis bir konsoldan calistirin.", "This requires administrator rights. Run cwb from an elevated console."
-        )));
-    }
+    require_admin()?;
     if !cfg.iso_in.exists() {
         return Err(anyhow!(tr!(
             "Girdi ISO bulunamadi: {}",
@@ -467,7 +517,8 @@ fn build_inner(
 
     // --- Guncelleme entegrasyonu (SOKUMDEN ONCE) ---
     if cfg.latest_update {
-        add_latest_update(&version, work, dry_run, &mut report)?;
+        let kb = cfg.update_kb.as_deref();
+        add_latest_update(&version, work, kb, dry_run, &mut report)?;
     }
     if let Some(updir) = &cfg.updates_dir {
         util::step(t(
@@ -703,19 +754,20 @@ fn build_inner(
     Ok(())
 }
 
-/// Son toplu guncellemeyi bulur, indirir ve mount edilmis imaja ekler.
+/// Secilen (`kb`) ya da son toplu guncellemeyi bulur, indirir ve mount edilmis imaja ekler.
 fn add_latest_update(
     before: &winver::WinVersion,
     work: &image::WorkDirs,
+    kb: Option<&str>,
     dry_run: bool,
     report: &mut plan::Report,
 ) -> Result<()> {
-    let title = t("Son surume guncelleme", "Updating to the latest build");
+    let title = t("Windows guncellemesi", "Windows update");
     util::step(t(
-        "Son guncelleme Microsoft Update Catalog'da araniyor",
-        "Looking up the latest update in the Microsoft Update Catalog",
+        "Guncelleme Microsoft Update Catalog'da araniyor",
+        "Looking up the update in the Microsoft Update Catalog",
     ));
-    let Some(latest) = latest::find(before, &work.mnt)? else {
+    let Some(latest) = latest::find(before, &work.mnt, kb)? else {
         util::ok(t(
             "Imaj zaten guncel, eklenecek guncelleme yok.",
             "The image is already up to date, nothing to add.",

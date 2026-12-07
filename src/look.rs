@@ -45,6 +45,11 @@ pub mod icon {
     pub const COPY: char = '\u{E8C8}';
     pub const INFO: char = '\u{E946}';
     pub const TEST: char = '\u{E9D9}';
+    pub const DOWNLOAD: char = '\u{E896}';
+    pub const WIN_MINIMIZE: char = '\u{E921}';
+    pub const WIN_MAXIMIZE: char = '\u{E922}';
+    pub const WIN_RESTORE: char = '\u{E923}';
+    pub const WIN_CLOSE: char = '\u{E8BB}';
 }
 
 /// Beyazin `a` (0..1) saydamliktaki hali.
@@ -144,7 +149,7 @@ fn fonts() -> FontDefinitions {
     defs
 }
 
-/// Pencere ve gorev cubugu simgesi (assets/logo.mjs uretir).
+/// Pencere ve gorev cubugu simgesi.
 pub fn window_icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png")).expect("logo.png")
 }
@@ -336,6 +341,125 @@ fn focus_ring(ui: &Ui, response: &egui::Response, rect: Rect, radius: f32) {
         let stroke = Stroke::new(1.5_f32, ACCENT);
         ui.painter()
             .rect_stroke(rect, radius, stroke, StrokeKind::Outside);
+    }
+}
+
+// ---- Pencere cercevesi ----
+
+/// Pencerenin ustundeki tasima seridinin yuksekligi.
+pub const BAR: f32 = 34.0;
+
+fn maximized(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().maximized.unwrap_or(false))
+}
+
+/// Pencereyi tasiyan alan; cift tiklama buyutur ya da geri kucultur.
+pub fn window_drag(ui: &Ui, rect: Rect) {
+    let response = ui.interact(rect, ui.id().with("drag"), Sense::click_and_drag());
+    let ctx = ui.ctx();
+    if response.double_clicked() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized(ctx)));
+    } else if response.drag_started_by(egui::PointerButton::Primary) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+}
+
+/// Sayfanin ustundeki tasima alani ve sagdaki pencere dugmeleri.
+pub fn window_bar(ui: &mut Ui) {
+    let bar = ui.max_rect();
+    window_drag(ui, bar);
+    let big = maximized(ui.ctx());
+    let resize = if big {
+        (icon::WIN_RESTORE, t("Önceki boyut", "Restore"))
+    } else {
+        (icon::WIN_MAXIMIZE, t("Ekranı kapla", "Maximize"))
+    };
+    use egui::ViewportCommand::{Close, Maximized, Minimized};
+    let size = vec2(46.0, bar.height());
+    for (i, ((g, name), command)) in [
+        (
+            (icon::WIN_CLOSE, t("Pencereyi kapat", "Close window")),
+            Close,
+        ),
+        (resize, Maximized(!big)),
+        (
+            (icon::WIN_MINIMIZE, t("Simge durumuna küçült", "Minimize")),
+            Minimized(true),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let min = pos2(bar.right() - size.x * (i + 1) as f32, bar.top());
+        let rect = Rect::from_min_size(min, size);
+        let response = ui.interact(rect, ui.id().with(("window", i)), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
+        let fill = match (response.hovered(), i) {
+            (false, _) => Color32::TRANSPARENT,
+            (true, 0) => Color32::from_rgb(0xC4, 0x2B, 0x1C),
+            (true, _) => white(0.08),
+        };
+        let p = ui.painter();
+        p.rect_filled(rect, 0.0, fill);
+        p.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            g,
+            icons(10.0),
+            white(0.92),
+        );
+        focus_ring(ui, &response, rect.shrink(2.0), 4.0);
+        if response.clicked() {
+            ui.ctx().send_viewport_cmd(command);
+        }
+    }
+}
+
+/// Cercevesiz pencerenin kenarlarindan boyutlandirilmasi ve ince kenar cizgisi.
+pub fn window_edges(ctx: &egui::Context) {
+    use egui::{CursorIcon as C, ResizeDirection as D};
+    const GRIP: f32 = 5.0;
+    if maximized(ctx) {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        Id::new("window-edge"),
+    ))
+    .rect_stroke(
+        screen,
+        0.0,
+        Stroke::new(1.0_f32, white(0.14)),
+        StrokeKind::Inside,
+    );
+    let (at, pressed, held) = ctx.input(|i| {
+        (
+            i.pointer.hover_pos(),
+            i.pointer.primary_pressed(),
+            i.pointer.any_down(),
+        )
+    });
+    // Basili fareyle kenara gelmek (ornegin metin secerken) boyutlandirma degildir.
+    let Some(at) = at.filter(|_| pressed || !held) else {
+        return;
+    };
+    let (w, e) = (at.x < screen.left() + GRIP, at.x > screen.right() - GRIP);
+    let (n, s) = (at.y < screen.top() + GRIP, at.y > screen.bottom() - GRIP);
+    let (cursor, direction) = match (n, s, w, e) {
+        (true, _, true, _) => (C::ResizeNwSe, D::NorthWest),
+        (true, _, _, true) => (C::ResizeNeSw, D::NorthEast),
+        (_, true, true, _) => (C::ResizeNeSw, D::SouthWest),
+        (_, true, _, true) => (C::ResizeNwSe, D::SouthEast),
+        (true, ..) => (C::ResizeVertical, D::North),
+        (_, true, ..) => (C::ResizeVertical, D::South),
+        (_, _, true, _) => (C::ResizeHorizontal, D::West),
+        (_, _, _, true) => (C::ResizeHorizontal, D::East),
+        _ => return,
+    };
+    ctx.set_cursor_icon(cursor);
+    if pressed {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(direction));
     }
 }
 

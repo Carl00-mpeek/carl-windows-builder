@@ -11,6 +11,7 @@ use crate::tr;
 use crate::util;
 use crate::winver::WinVersion;
 use anyhow::{anyhow, Context, Result};
+use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -21,8 +22,15 @@ const CATALOG: &str = "https://www.catalog.update.microsoft.com";
 
 /// Windows 10'un herkese acik son guncellemesi (14 Ekim 2025). Sonrakiler ESU
 /// aboneligi ister, bu yuzden katalogda daha yenisi olsa da bunda durulur.
-const WIN10_LAST_KB: &str = "KB5066791";
-const WIN10_LAST_UBR: u32 = 6456;
+/// Son uc guncelleme, getirdikleri UBR ile.
+const WIN10: [(&str, u32); 3] = [
+    ("KB5066791", 6456),
+    ("KB5065429", 6332),
+    ("KB5063709", 6216),
+];
+
+/// Arayuzde listelenen guncelleme sayisi.
+const MAX_OFFERS: usize = 3;
 
 /// 24H2 ve sonrasi .msu dosyalarini yalnizca bu surumden itibaren DISM acar.
 const CHECKPOINT_BUILD: u32 = 26100;
@@ -44,6 +52,24 @@ struct Row {
     date: (u32, u32, u32),
 }
 
+/// Listede gosterilen guncelleme.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Offer {
+    pub kb: String,
+    /// (yil, ay, gun)
+    pub date: (u32, u32, u32),
+    pub size_mb: u64,
+}
+
+/// `cwb updates --json` ciktisi.
+#[derive(Serialize, Deserialize)]
+pub struct UpdateList {
+    /// "Windows 10 22H2 (19045.3803)"
+    pub version: String,
+    /// En yenisi basta. Bos: imaj guncel.
+    pub offers: Vec<Offer>,
+}
+
 #[derive(Debug)]
 pub struct Latest {
     pub title: String,
@@ -59,8 +85,55 @@ impl Latest {
     }
 }
 
-/// Imaja uygun en son guncellemeyi bulur. `None`: imaj zaten guncel.
-pub fn find(ver: &WinVersion, mnt: &Path) -> Result<Option<Latest>> {
+/// Imaja eklenebilecek guncellemeler.
+pub fn list(ver: &WinVersion, arch: &'static str) -> Result<UpdateList> {
+    let offers = candidates(ver, arch)?
+        .into_iter()
+        .take(MAX_OFFERS)
+        .map(|row| {
+            let date = row.date;
+            let found = resolve(row, arch)?;
+            Ok(Offer {
+                size_mb: found.size_mb(),
+                kb: found.kb,
+                date,
+            })
+        })
+        .collect::<Result<_>>()?;
+    Ok(UpdateList {
+        version: format!(
+            "{} {} ({})",
+            ver.family(),
+            ver.display_version,
+            ver.build_ubr()
+        ),
+        offers,
+    })
+}
+
+/// Imaja eklenecek guncellemeyi bulur: `kb` verilmisse onu, yoksa en yenisini.
+/// `None`: imaj zaten guncel.
+pub fn find(ver: &WinVersion, mnt: &Path, kb: Option<&str>) -> Result<Option<Latest>> {
+    let arch = image_arch(mnt)?;
+    let mut rows = candidates(ver, arch)?.into_iter();
+    let row = match kb {
+        None => rows.next(),
+        Some(kb) => Some(
+            rows.find(|r| title_kb(&r.title).as_deref() == Some(kb))
+                .ok_or_else(|| {
+                    anyhow!(tr!(
+                        "{kb} bu imaj icin bulunamadi ya da imajdan eski: {}",
+                        "{kb} was not found for this image or is older than it: {}",
+                        ver.summary()
+                    ))
+                })?,
+        ),
+    };
+    row.map(|row| resolve(row, arch)).transpose()
+}
+
+/// Katalogda imaja uyan, imajdan yeni guncellemeler; en yenisi basta.
+fn candidates(ver: &WinVersion, arch: &str) -> Result<Vec<Row>> {
     if ver.installation_type != "Client" || ver.display_version.is_empty() {
         return Err(anyhow!(tr!(
             "Bu imaj icin otomatik guncelleme desteklenmiyor: {}",
@@ -69,36 +142,68 @@ pub fn find(ver: &WinVersion, mnt: &Path) -> Result<Option<Latest>> {
         )));
     }
     check_dism(ver.current_build)?;
-    if !ver.is_win11() && ver.ubr >= WIN10_LAST_UBR {
-        return Ok(None);
-    }
-
-    let arch = image_arch(mnt)?;
     let wanted = format!(
         "Cumulative Update for {} Version {} for {arch}-based Systems",
         ver.family(),
         ver.display_version
     );
-    let query = if ver.is_win11() {
-        wanted.as_str()
+    let queries: Vec<&str> = if ver.is_win11() {
+        vec![&wanted]
     } else {
-        WIN10_LAST_KB
+        let newer = WIN10.iter().filter(|(_, ubr)| *ubr > ver.ubr);
+        newer.map(|(kb, _)| *kb).collect()
     };
-    let html = curl(&[
-        "-G",
-        "--data-urlencode",
-        &format!("q={query}"),
-        &format!("{CATALOG}/Search.aspx"),
-    ])?;
-    let row = newest(parse_rows(&html), &wanted).ok_or_else(|| {
-        anyhow!(tr!(
-            "Microsoft Update Catalog'da uygun guncelleme bulunamadi: {wanted}",
-            "No matching update in the Microsoft Update Catalog: {wanted}"
-        ))
-    })?;
-    if title_build(&row.title).is_some_and(|(b, ubr)| b == ver.current_build && ver.ubr >= ubr) {
-        return Ok(None);
+    if queries.is_empty() {
+        return Ok(Vec::new());
     }
+    let mut rows = Vec::new();
+    for query in queries {
+        // Windows 10'da aranan tek bir KB'dir, bulununca yeter.
+        let enough = if ver.is_win11() { 3 } else { 1 };
+        rows.extend(search(query, &wanted, enough)?);
+    }
+    let mut rows = matching(rows, &wanted);
+    // 23H2 ve oncesinin basliginda surum yazmaz; onlar elenemez.
+    rows.retain(|r| {
+        !title_build(&r.title).is_some_and(|(b, ubr)| b == ver.current_build && ver.ubr >= ubr)
+    });
+    Ok(rows)
+}
+
+/// Katalog sunucularinin bazisi arada eksik liste dondurur. `enough` kez uygun
+/// sonuc gelene kadar sorulur, gelenler birlestirilir.
+fn search(query: &str, wanted: &str, enough: usize) -> Result<Vec<Row>> {
+    let mut found: Vec<Row> = Vec::new();
+    let mut good = 0;
+    for _ in 0..6 {
+        let html = curl(&[
+            "-G",
+            "--data-urlencode",
+            &format!("q={query}"),
+            &format!("{CATALOG}/Search.aspx"),
+        ])?;
+        let rows = matching(parse_rows(&html), wanted);
+        good += usize::from(!rows.is_empty());
+        for row in rows {
+            if !found.iter().any(|f| f.id == row.id) {
+                found.push(row);
+            }
+        }
+        if good >= enough {
+            break;
+        }
+    }
+    if found.is_empty() {
+        return Err(anyhow!(tr!(
+            "Microsoft Update Catalog'da uygun guncelleme bulunamadi, biraz sonra yeniden deneyin: {query}",
+            "No matching update in the Microsoft Update Catalog, try again in a while: {query}"
+        )));
+    }
+    Ok(found)
+}
+
+/// Guncellemenin dosyalarini ve boyutlarini ogrenir.
+fn resolve(row: Row, arch: &'static str) -> Result<Latest> {
     let kb = title_kb(&row.title).ok_or_else(|| {
         anyhow!(tr!(
             "Guncelleme numarasi okunamadi: {}",
@@ -106,7 +211,6 @@ pub fn find(ver: &WinVersion, mnt: &Path) -> Result<Option<Latest>> {
             row.title
         ))
     })?;
-
     let ids = format!(
         r#"updateIDs=[{{"size":0,"languages":"","uidInfo":"{0}","updateID":"{0}"}}]"#,
         row.id
@@ -129,12 +233,12 @@ pub fn find(ver: &WinVersion, mnt: &Path) -> Result<Option<Latest>> {
         let size = remote_size(&f.url)?;
         sized.push((f, size));
     }
-    Ok(Some(Latest {
+    Ok(Latest {
         title: row.title,
         kb,
         arch,
         files: sized,
-    }))
+    })
 }
 
 /// Paketleri indirir ve imaja ekler. Yalnizca hedef paket DISM'e verilir;
@@ -170,8 +274,8 @@ fn check_dism(image_build: u32) -> Result<()> {
     ))?;
     if image_build >= CHECKPOINT_BUILD && host < CHECKPOINT_BUILD {
         return Err(anyhow!(tr!(
-            "Bu bilgisayardaki DISM ({host}) Windows 11 24H2 ve sonrasini guncelleyemez. Guncel Windows ADK'nin 'Deployment Tools' bolumunu kurun ya da guncelleme secenegini kapatin.",
-            "DISM on this computer ({host}) cannot update Windows 11 24H2 or later. Install 'Deployment Tools' from the current Windows ADK, or turn the update option off."
+            "Bu bilgisayardaki DISM ({host}) Windows 11 24H2 ve sonrasini guncelleyemez. Guncel Windows ADK'nin 'Deployment Tools' bolumunu kurun ya da guncellemeden devam edin.",
+            "DISM on this computer ({host}) cannot update Windows 11 24H2 or later. Install 'Deployment Tools' from the current Windows ADK, or continue without updating."
         )));
     }
     if image_build >= 22000 && host < 22000 {
@@ -184,7 +288,7 @@ fn check_dism(image_build: u32) -> Result<()> {
 }
 
 /// Imajin mimarisi (ntdll.dll'in PE basligindan).
-fn image_arch(mnt: &Path) -> Result<&'static str> {
+pub fn image_arch(mnt: &Path) -> Result<&'static str> {
     let read = || -> std::io::Result<u16> {
         let mut f = std::fs::File::open(mnt.join(r"Windows\System32\ntdll.dll"))?;
         let mut offset = [0u8; 4];
@@ -245,15 +349,15 @@ fn normalize(title: &str) -> String {
     title.to_ascii_lowercase().replace(',', "")
 }
 
-/// Onizleme ("Update Preview for") ve "Dynamic" paketler disinda en yenisi.
-fn newest(rows: Vec<Row>, wanted: &str) -> Option<Row> {
+/// Onizleme ("Update Preview for") ve "Dynamic" paketler disindakiler, en yenisi basta.
+fn matching(mut rows: Vec<Row>, wanted: &str) -> Vec<Row> {
     let wanted = normalize(wanted);
-    rows.into_iter()
-        .filter(|r| {
-            let title = normalize(&r.title);
-            title.contains(&wanted) && !title.contains("dynamic")
-        })
-        .max_by_key(|r| r.date)
+    rows.retain(|r| {
+        let title = normalize(&r.title);
+        title.contains(&wanted) && !title.contains("dynamic")
+    });
+    rows.sort_by_key(|r| std::cmp::Reverse(r.date));
+    rows
 }
 
 fn title_kb(title: &str) -> Option<String> {
@@ -489,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn picks_newest_regular_update() {
+    fn lists_regular_updates_newest_first() {
         let wanted = "Cumulative Update for Windows 11 Version 25H2 for x64-based Systems";
         let best = "2026-11 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5132061) (26200.9974)";
         let rows = vec![
@@ -500,7 +604,9 @@ mod tests {
             row("2026-10 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5134133) (26200.9725)", (2026, 10, 26)),
             row(best, (2026, 11, 10)),
         ];
-        assert_eq!(newest(rows, wanted).unwrap().title, best);
+        let rows = matching(rows, wanted);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, best);
         assert_eq!(title_kb(best).unwrap(), "KB5132061");
         assert_eq!(title_build(best), Some((26200, 9974)));
         assert_eq!(title_build("Update (KB5131087)"), None);
@@ -531,22 +637,26 @@ mod tests {
     #[test]
     #[ignore]
     fn live_catalog() {
-        let mut ver = WinVersion {
-            product_name: "Windows 10 Pro".into(),
-            edition_id: "Professional".into(),
-            display_version: "22H2".into(),
-            installation_type: "Client".into(),
-            current_build: 19045,
-            ubr: 3803,
+        let show = |build, ubr, display: &str| {
+            let ver = WinVersion {
+                product_name: String::new(),
+                edition_id: "Professional".into(),
+                display_version: display.into(),
+                installation_type: "Client".into(),
+                current_build: build,
+                ubr,
+            };
+            let found = list(&ver, "x64").map(|l| l.offers);
+            println!("{display} {build}.{ubr}: {found:#?}");
+            found
         };
-        let found = find(&ver, Path::new(r"C:\")).unwrap().unwrap();
-        println!("{} - {} MB", found.title, found.size_mb());
-        for (f, size) in &found.files {
-            println!("{} {size} sha256={}", f.name, f.sha256);
-        }
-        assert_eq!(found.kb, WIN10_LAST_KB);
-        assert!(found.size_mb() > 100);
-        ver.ubr = WIN10_LAST_UBR;
-        assert!(find(&ver, Path::new(r"C:\")).unwrap().is_none());
+        let kbs: Vec<_> = show(19045, 3803, "22H2").unwrap();
+        let kbs: Vec<_> = kbs.iter().map(|o| o.kb.as_str()).collect();
+        assert_eq!(kbs, WIN10.map(|(kb, _)| kb));
+        assert_eq!(show(19045, 6332, "22H2").unwrap().len(), 1);
+        assert!(show(19045, 6456, "22H2").unwrap().is_empty());
+        assert_eq!(show(22631, 2428, "23H2").unwrap().len(), MAX_OFFERS);
+        // Eski DISM'li bilgisayarda hata beklenir.
+        let _ = show(26200, 6584, "25H2");
     }
 }

@@ -7,6 +7,7 @@ use crate::catalog::{self, Catalog, Item, Risk};
 use crate::config::{BuildConfig, LocalAccountCfg, UnattendCfg};
 use crate::dism::ImageEntry;
 use crate::lang::{self, t, Lang};
+use crate::latest::{Offer, UpdateList};
 use crate::look::{self, icon};
 use crate::tr;
 use crate::util;
@@ -29,6 +30,8 @@ pub fn run(handover: Option<PathBuf>) -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1040.0, 740.0])
             .with_min_inner_size([820.0, 540.0])
+            // Baslik cubugunu look::window_bar cizer.
+            .with_decorations(false)
             .with_icon(look::window_icon()),
         ..Default::default()
     };
@@ -73,6 +76,7 @@ enum Tab {
 /// Arka plandaki alt surecten gelen olaylar.
 enum Event {
     Editions(Result<Vec<ImageEntry>, String>),
+    Updates(Result<UpdateList, String>),
     Log(String),
     Finished(bool),
 }
@@ -81,6 +85,7 @@ enum Event {
 enum Job {
     Idle,
     ReadingIso,
+    FindingUpdates,
     Building,
 }
 
@@ -96,7 +101,6 @@ struct Form {
     privacy: BTreeSet<String>,
     /// Bunlardan kapatmakla kalmayip silinecek olanlar.
     purge: BTreeSet<String>,
-    latest_update: bool,
     updates_dir: String,
     carlui_setup: String,
     carlui_wallpaper: bool,
@@ -121,7 +125,6 @@ impl Form {
             removed: preset(apps),
             privacy: preset(privacy),
             purge: BTreeSet::new(),
-            latest_update: false,
             updates_dir: String::new(),
             carlui_setup: String::new(),
             carlui_wallpaper: false,
@@ -156,7 +159,9 @@ impl Form {
             telemetry: self.privacy.iter().cloned().collect(),
             telemetry_preset: None,
             purge: self.purge.iter().cloned().collect(),
-            latest_update: self.latest_update,
+            // Arayuz guncellemeyi Kaynak sayfasinda ayri bir adimda ekler.
+            latest_update: false,
+            update_kb: None,
             updates_dir: opt_path(&self.updates_dir),
             carlui_setup: opt_path(&self.carlui_setup),
             carlui_wallpaper: self.carlui_wallpaper,
@@ -196,7 +201,6 @@ impl Form {
                 .chain(cfg.purge.iter().cloned())
                 .collect(),
             purge: cfg.purge.into_iter().collect(),
-            latest_update: cfg.latest_update,
             updates_dir: show(cfg.updates_dir),
             carlui_setup: show(cfg.carlui_setup),
             carlui_wallpaper: cfg.carlui_wallpaper,
@@ -247,6 +251,14 @@ struct App {
     privacy: Catalog,
     form: Form,
     editions: Vec<ImageEntry>,
+    /// ISO'ya uygun guncellemeler; `None`: henuz aranmadi.
+    updates: Option<Result<UpdateList, String>>,
+    /// Listede secili guncelleme.
+    update_pick: usize,
+    /// Eklenmekte olan guncelleme ve olusacak ISO; bitince kaynak bu olur.
+    updating: Option<(Offer, PathBuf)>,
+    /// Su anki kaynak ISO'ya bu oturumda eklenen guncelleme.
+    updated: Option<Offer>,
     tab: Tab,
     search: String,
     elevated: bool,
@@ -268,6 +280,10 @@ impl App {
             apps,
             privacy,
             editions: Vec::new(),
+            updates: None,
+            update_pick: 0,
+            updating: None,
+            updated: None,
             tab: Tab::Source,
             search: String::new(),
             elevated: util::is_elevated(),
@@ -289,6 +305,9 @@ impl App {
                 self.apps = apps;
                 self.privacy = privacy;
                 self.search.clear();
+                if matches!(self.updates, Some(Err(_))) {
+                    self.updates = None;
+                }
             }
             Err(e) => self.status = Some((false, format!("{e:#}"))),
         }
@@ -301,7 +320,7 @@ impl App {
         });
     }
 
-    fn poll(&mut self) {
+    fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Event::Editions(Ok(list)) => {
@@ -311,15 +330,31 @@ impl App {
                         .edition_index
                         .filter(|i| list.iter().any(|e| e.index == *i));
                     self.form.edition_index = keep.or(list.first().map(|e| e.index));
-                    self.status = Some((
-                        true,
-                        tr!(
+                    let message = match &self.updated {
+                        Some(o) => tr!(
+                            "{} eklendi ve yeni ISO okundu. Diğer sayfalara geçebilirsiniz.",
+                            "{} was added and the new ISO was read. You can go on to the other pages.",
+                            o.kb
+                        ),
+                        None => tr!(
                             "ISO okundu: {} sürüm var.",
                             "ISO read. Editions found: {}.",
                             list.len()
                         ),
-                    ));
+                    };
+                    self.status = Some((true, message));
                     self.editions = list;
+                    self.find_updates(ctx);
+                }
+                Event::Updates(mut result) => {
+                    self.job = Job::Idle;
+                    self.update_pick = 0;
+                    // Windows 11 23H2 ve oncesinde katalog surumu yazmaz; az once
+                    // eklenen guncelleme yeniden onerilmesin.
+                    if let (Ok(list), Some(done)) = (&mut result, &self.updated) {
+                        list.offers.retain(|o| o.date > done.date);
+                    }
+                    self.updates = Some(result);
                 }
                 Event::Editions(Err(e)) => {
                     self.job = Job::Idle;
@@ -336,6 +371,15 @@ impl App {
                 }
                 Event::Finished(ok) => {
                     self.job = Job::Idle;
+                    if let Some((offer, iso)) = self.updating.take().filter(|_| ok) {
+                        self.form.iso_in = iso.display().to_string();
+                        // Guncellenen ISO'da tek surum var.
+                        self.form.edition_index = Some(1);
+                        self.tab = Tab::Source;
+                        self.updated = Some(offer);
+                        self.read_iso(ctx);
+                        continue;
+                    }
                     self.status = Some(if ok {
                         (
                             true,
@@ -364,6 +408,7 @@ impl App {
         self.job = Job::ReadingIso;
         self.status = None;
         self.editions.clear();
+        self.updates = None;
         let iso = self.form.iso_in.trim().to_string();
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
@@ -373,17 +418,53 @@ impl App {
         });
     }
 
+    /// Kaynak ISO degisti: eskisinden okunanlari siler.
+    fn forget_iso(&mut self) {
+        self.editions.clear();
+        self.updates = None;
+        self.updated = None;
+    }
+
+    fn find_updates(&mut self, ctx: &egui::Context) {
+        self.job = Job::FindingUpdates;
+        self.updates = None;
+        let iso = self.form.iso_in.trim().to_string();
+        let index = self.form.edition_index.unwrap_or(1);
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = read_updates(&iso, index).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(Event::Updates(result));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Yalnizca guncellemeyi ekleyip yeni bir ISO uretir. Secilen kaldirmalar
+    /// bu ISO okunduktan sonra, asil olusturmada uygulanir.
+    fn start_update(&mut self, ctx: &egui::Context, offer: Offer) {
+        let out = updated_iso_path(Path::new(self.form.iso_in.trim()), &offer.kb);
+        let cfg = update_config(&self.form, &offer.kb, &out);
+        self.run_config(ctx, &cfg, false);
+        if self.job == Job::Building {
+            self.updating = Some((offer, out));
+            // Ilerleme gunlukte gorunur.
+            self.tab = Tab::Build;
+        }
+    }
+
     fn start_build(&mut self, ctx: &egui::Context, dry_run: bool) {
+        self.run_config(ctx, &self.form.to_config(), dry_run);
+    }
+
+    fn run_config(&mut self, ctx: &egui::Context, cfg: &BuildConfig, dry_run: bool) {
         self.log.clear();
         self.status = None;
-        match self.spawn_build(ctx, dry_run) {
+        match self.spawn_build(ctx, cfg, dry_run) {
             Ok(()) => self.job = Job::Building,
             Err(e) => self.status = Some((false, format!("{e:#}"))),
         }
     }
 
-    fn spawn_build(&mut self, ctx: &egui::Context, dry_run: bool) -> Result<()> {
-        let cfg = self.form.to_config();
+    fn spawn_build(&self, ctx: &egui::Context, cfg: &BuildConfig, dry_run: bool) -> Result<()> {
         util::ensure_dir(&cfg.work_dir)?;
         let cfg_path = cfg.work_dir.join("cwb-arayuz.json");
         cfg.save(&cfg_path)?;
@@ -470,7 +551,7 @@ impl App {
         };
         let result = BuildConfig::from_file(&path).map(|cfg| {
             self.form = Form::from_config(cfg, &self.apps, &self.privacy);
-            self.editions.clear();
+            self.forget_iso();
             tr!("Profil yüklendi: {}", "Profile loaded: {}", path.display())
         });
         self.set_result(result);
@@ -573,7 +654,7 @@ impl App {
                 },
             );
             if picked || self.form.iso_in != before {
-                self.editions.clear();
+                self.forget_iso();
                 self.form.edition_index = None;
             }
             if picked {
@@ -650,6 +731,9 @@ impl App {
         if read {
             self.read_iso(ui.ctx());
         }
+        if !self.editions.is_empty() {
+            self.update_section(ui);
+        }
 
         look::section(
             ui,
@@ -688,6 +772,94 @@ impl App {
                 ),
             );
         });
+    }
+
+    fn update_section(&mut self, ui: &mut egui::Ui) {
+        look::section(ui, t("Windows güncellemesi", "Windows update"));
+        if self.job == Job::FindingUpdates {
+            look::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(t(
+                        "Bu ISO'ya uygun güncellemeler aranıyor...",
+                        "Looking for updates for this ISO...",
+                    ));
+                });
+            });
+            return;
+        }
+        let mut search = false;
+        let mut add = None;
+        match &self.updates {
+            None => {
+                let find = look::button(icon::SEARCH, t("Güncellemeleri ara", "Find updates"));
+                search = look::card(ui, |ui| ui.add(find).clicked());
+            }
+            Some(Err(e)) => {
+                let text = tr!("Güncelleme bulunamadı. {e}", "No update found. {e}");
+                look::notice(ui, icon::WARNING, look::ORANGE, &text, |ui| {
+                    let again = look::button(icon::REFRESH, t("Yeniden dene", "Try again"));
+                    search = ui.add(again).clicked();
+                });
+            }
+            Some(Ok(list)) if list.offers.is_empty() => {
+                let text = tr!(
+                    "Bu ISO güncel: {}",
+                    "This ISO is up to date: {}",
+                    list.version
+                );
+                look::notice(ui, icon::CHECK, look::GREEN, &text, |_| {});
+            }
+            Some(Ok(list)) => {
+                look::dim(
+                    ui,
+                    &tr!(
+                        "ISO'daki sürüm: {}. En yeni güncelleme öncekileri de içerir.",
+                        "Version in the ISO: {}. The newest update includes the earlier ones.",
+                        list.version
+                    ),
+                );
+                let tiles: Vec<_> = list
+                    .offers
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| look::Tile {
+                        radio: true,
+                        ..look::Tile::switch(&offer_name(o), "", i == self.update_pick)
+                    })
+                    .collect();
+                if let Some(i) = look::tiles(ui, &tiles) {
+                    self.update_pick = i;
+                }
+                let text = t("İndir ve ISO'ya ekle", "Download and add to ISO");
+                let ready = !self.form.work_dir.trim().is_empty();
+                if ui
+                    .add_enabled(ready, look::primary(icon::DOWNLOAD, text))
+                    .on_disabled_hover_text(t(
+                        "Önce aşağıdan bir çalışma klasörü seçin.",
+                        "First choose a working folder below.",
+                    ))
+                    .clicked()
+                {
+                    add = list.offers.get(self.update_pick).cloned();
+                }
+                look::dim(
+                    ui,
+                    t(
+                        "Güncel ISO, orijinalin yanına ayrı bir dosya olarak kaydedilir ve otomatik okunur. \
+                         Uygulama ve telemetri seçimleriniz ondan sonra uygulanır. Bu adım isteğe bağlıdır.",
+                        "The updated ISO is saved as a separate file next to the original and read automatically. \
+                         Your app and telemetry choices are applied after that. This step is optional.",
+                    ),
+                );
+            }
+        }
+        if search {
+            self.find_updates(ui.ctx());
+        }
+        if let Some(offer) = add {
+            self.start_update(ui.ctx(), offer);
+        }
     }
 
     fn apps_tab(&mut self, ui: &mut egui::Ui) {
@@ -800,15 +972,7 @@ impl App {
             }
         });
 
-        look::section(ui, t("Güncellemeler", "Updates"));
-        look::switch(
-            ui,
-            &mut f.latest_update,
-            t("Windows'u son güncellemeyle hazırla", "Include the latest Windows update"),
-            t("ISO'nuza uygun son toplu güncelleme Microsoft'tan indirilip eklenir. İndirme Windows 10 için \
-             yaklaşık 730 MB, yeni Windows 11 sürümleri için 5 GB'tan fazladır. Windows 10, ücretsiz son güncelleme olan \
-             Ekim 2025'te kalır. Windows 10'u 11'e ya da 23H2'yi 24H2'ye çevirmez; bunun için yeni ISO gerekir.", "Downloads the latest cumulative update for your ISO from Microsoft and adds it. The download is about 730 MB for Windows 10 and over 5 GB for recent Windows 11 versions. Windows 10 stops at October 2025, its last free update. This does not turn Windows 10 into 11 or 23H2 into 24H2; that needs a newer ISO."),
-        );
+        look::section(ui, t("Kendi güncellemeleriniz", "Your own updates"));
         look::card(ui, |ui| {
             path_row(
                 ui,
@@ -819,8 +983,8 @@ impl App {
             look::dim(
                 ui,
                 t(
-                    "Kendi güncelleme klasörünüz. İçindeki .msu ve .cab dosyaları ISO'ya eklenir.",
-                    "Your own updates folder. The .msu and .cab files in it are added to the ISO.",
+                    "Klasördeki .msu ve .cab dosyaları ISO'ya eklenir.",
+                    "The .msu and .cab files in the folder are added to the ISO.",
                 ),
             );
         });
@@ -1048,6 +1212,9 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let mut top = ui.max_rect().expand(10.0);
+        top.set_height(look::BAR);
+        look::window_drag(ui, top);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(8.0);
@@ -1158,7 +1325,7 @@ fn page_frame(top: i8) -> egui::Frame {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll();
+        self.poll(ctx);
 
         // Derleme surerken kapanirsa imaj yarim mount kalir.
         if self.job == Job::Building && ctx.input(|i| i.viewport().close_requested()) {
@@ -1182,10 +1349,15 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::same(10)),
             )
             .show(ctx, |ui| self.sidebar(ui));
+        egui::TopBottomPanel::top("window-bar")
+            .exact_height(look::BAR)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(look::BACKDROP))
+            .show(ctx, look::window_bar);
         self.status_bar(ctx);
 
         egui::CentralPanel::default()
-            .frame(page_frame(18))
+            .frame(page_frame(2))
             .show(ctx, |ui| {
                 if self.tab == Tab::Build {
                     ui.set_max_width(look::WIDTH_MAX);
@@ -1199,8 +1371,11 @@ impl eframe::App for App {
                         // Kaydirma cubugu kartlarin ustune binmesin.
                         let width = (ui.available_width() - 10.0).min(look::WIDTH_MAX);
                         ui.set_max_width(width);
-                        // Is surerken ayarlar degismesin.
-                        ui.add_enabled_ui(self.job == Job::Idle, |ui| match self.tab {
+                        // Is surerken ayarlar degismesin. Guncelleme aramasi yalnizca
+                        // Kaynak sayfasini kilitler.
+                        let free = self.job == Job::Idle
+                            || self.job == Job::FindingUpdates && self.tab != Tab::Source;
+                        ui.add_enabled_ui(free, |ui| match self.tab {
                             Tab::Apps => self.apps_tab(ui),
                             Tab::System => self.system_tab(ui),
                             Tab::Setup => self.setup_tab(ui),
@@ -1211,6 +1386,7 @@ impl eframe::App for App {
             });
 
         self.confirm_window(ctx);
+        look::window_edges(ctx);
     }
 }
 
@@ -1270,6 +1446,63 @@ fn read_editions(iso: &str) -> Result<Vec<ImageEntry>> {
         "Sürüm listesi çözülemedi",
         "Could not read the list of editions",
     ))
+}
+
+fn read_updates(iso: &str, index: u32) -> Result<UpdateList> {
+    let out = self_command()?
+        .args(["updates", "--json", "--iso", iso, "--index"])
+        .arg(index.to_string())
+        .output()?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(anyhow!("{}", err.trim()));
+    }
+    serde_json::from_slice(&out.stdout).context(t(
+        "Güncelleme listesi çözülemedi",
+        "Could not read the list of updates",
+    ))
+}
+
+/// Kaynak ISO'nun yaninda, var olan bir dosyanin ustune yazmayan ad.
+fn updated_iso_path(iso: &Path, kb: &str) -> PathBuf {
+    let stem = iso.file_stem().unwrap_or_default().to_string_lossy();
+    let mut path = iso.with_file_name(format!("{stem}-{kb}.iso"));
+    let mut n = 2;
+    while path.exists() {
+        path = iso.with_file_name(format!("{stem}-{kb}-{n}.iso"));
+        n += 1;
+    }
+    path
+}
+
+/// Formdan yalnizca yollari ve surumu alan, guncellemeden baska degisiklik
+/// yapmayan yapilandirma.
+fn update_config(form: &Form, kb: &str, out: &Path) -> BuildConfig {
+    BuildConfig {
+        out_iso: out.to_path_buf(),
+        remove_apps: Vec::new(),
+        telemetry: Vec::new(),
+        purge: Vec::new(),
+        latest_update: true,
+        update_kb: Some(kb.to_string()),
+        updates_dir: None,
+        carlui_setup: None,
+        carlui_wallpaper: false,
+        // Temizlik ve sikistirma asil olusturmada yapilir.
+        cleanup_resetbase: false,
+        recompress: None,
+        unattend: UnattendCfg::default(),
+        ..form.to_config()
+    }
+}
+
+fn offer_name(o: &Offer) -> String {
+    let (y, m, d) = o.date;
+    let (kb, mb) = (&o.kb, o.size_mb);
+    tr!(
+        "{kb}  ·  {d:02}.{m:02}.{y}  ·  {mb} MB",
+        "{kb}  ·  {y}-{m:02}-{d:02}  ·  {mb} MB"
+    )
 }
 
 /// Yol kutusu ve "Seç" dugmesi; dugmeyle yol secildiyse true.
@@ -1470,5 +1703,29 @@ mod tests {
         assert_eq!(back.purge, form.purge);
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
+    }
+
+    #[test]
+    fn update_step_changes_nothing_else() {
+        let apps = Catalog::from_str(catalog::BUILTIN_APPS).unwrap();
+        let privacy = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
+        let mut form = Form::new(&apps, &privacy);
+        form.iso_in = r"Z:\yok\Windows.iso".into();
+        form.edition_index = Some(4);
+        form.purge.insert("sys.defender".into());
+        form.unattend = true;
+        form.user = "carl".into();
+
+        let out = updated_iso_path(Path::new(&form.iso_in), "KB5066791");
+        let cfg = update_config(&form, "KB5066791", &out);
+        assert_eq!(cfg.out_iso, Path::new(r"Z:\yok\Windows-KB5066791.iso"));
+        assert_eq!(cfg.edition_index, 4);
+        assert!(cfg.latest_update && cfg.keep_single_edition);
+        assert!(cfg.remove_apps.is_empty() && cfg.apps_preset.is_none());
+        assert!(cfg.telemetry.is_empty() && cfg.telemetry_preset.is_none());
+        assert!(cfg.purge.is_empty());
+        assert!(!cfg.unattend.enabled && cfg.unattend.local_account.is_none());
+        // Asil olusturma guncellemeyi ikinci kez eklememeli.
+        assert!(!form.to_config().latest_update);
     }
 }
