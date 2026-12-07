@@ -81,9 +81,9 @@ pub struct BuildConfig {
     /// Ilk acilista CarlUI - Performance guc planini kur ve etkinlestir.
     #[serde(default)]
     pub power_plan: bool,
-    /// Imaja kopyalanacak ISLC klasoru; esikler ilk acilista RAM'e gore yazilir.
+    /// ISLC'yi indirip imaja ekle; ilk acilista kurulur ve RAM'e gore ayarlanir.
     #[serde(default)]
-    pub islc_dir: Option<PathBuf>,
+    pub islc: bool,
 
     /// WinSxS temizligi + ResetBase (yalnizca guncelleme sonrasi).
     #[serde(default)]
@@ -133,7 +133,7 @@ impl BuildConfig {
             carlui_setup: Some(PathBuf::from(r"C:\CarlUI\CarlUI-Setup.exe")),
             carlui_wallpaper: false,
             power_plan: false,
-            islc_dir: None,
+            islc: false,
             cleanup_resetbase: true,
             recompress: Some("max".to_string()),
             label: "CARL_WIN11".to_string(),

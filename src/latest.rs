@@ -435,12 +435,12 @@ fn check_file(f: &UpdateFile) -> Result<()> {
 
 // ---- Indirme ----
 
-fn curl_exe() -> String {
+pub fn curl_exe() -> String {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     format!(r"{root}\System32\curl.exe")
 }
 
-const CURL_ARGS: [&str; 5] = ["-fsSL", "--proto", "=https", "--connect-timeout", "30"];
+pub const CURL_ARGS: [&str; 5] = ["-fsSL", "--proto", "=https", "--connect-timeout", "30"];
 
 fn curl(args: &[&str]) -> Result<String> {
     let mut all = CURL_ARGS.to_vec();

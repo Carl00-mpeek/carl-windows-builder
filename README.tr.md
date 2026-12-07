@@ -33,7 +33,8 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 - Bir klasördeki kendi `.msu` / `.cab` güncellemelerinizi ekler
 - CarlUI'ı ekler ve ilk açılışta kurar
 - **CarlUI - Performance** güç planını ekler ve ilk açılışta etkinleştirir
-- ISLC'yi sizdeki kopyadan ekler, oturum açılınca başlatır ve bilgisayarın RAM'ine göre ayarlar
+- ISLC'yi Wagnardsoft'tan indirir, ilk açılışta kurar, başlangıçta çalıştırır ve bilgisayarın
+  RAM'ine göre ayarlar
 - `autounattend.xml` yazar: sürüm, dil, yerel hesap, isteğe bağlı olarak Windows 11
   donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
 - İmajı temizler ve yeniden sıkıştırır
@@ -106,9 +107,22 @@ ettiğiniz anlamına gelir, bkz. [THIRD-PARTY.md](THIRD-PARTY.md). Olmadan yaln�
 | `updates_dir` | Kendi `.msu` / `.cab` dosyalarınızın klasörü |
 | `carlui_setup` | `CarlUI-Setup.exe` yolu |
 | `power_plan` | CarlUI - Performance güç planını ekler. `unattend` gerekir |
-| `islc_dir` | ISLC'nin kurulu olduğu klasör, örn. `"C:\\Program Files\\ISLC"`. `unattend` gerekir |
+| `islc` | ISLC'yi indirip ekler. `unattend` gerekir |
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
 | `unattend` | `autounattend.xml` seçenekleri |
+
+### Önerilen ISLC ayarları
+
+cwb bunları otomatik yapar. Sonradan ISLC penceresinden değiştirebilirsiniz.
+
+| Ayar | Değer |
+|---|---|
+| Bekleme listesi sınırı | 1024 MB |
+| Boş bellek sınırı | RAM'in yarısı: 8 GB için yaklaşık 4096 MB, 16 GB için 8192 MB, 32 GB için 16384 MB |
+| Zamanlayıcı çözünürlüğü | 0,5 ms |
+| Denetleme aralığı | 1000 ms |
+
+Takılma görürseniz ya da oyunlar yavaş yüklenirse boş bellek sınırını düşürün, örneğin 1024 MB yapın.
 
 ## Sınırlamalar
 

@@ -107,7 +107,6 @@ struct Form {
     carlui_wallpaper: bool,
     power_plan: bool,
     islc: bool,
-    islc_dir: String,
     cleanup: bool,
     recompress: bool,
     unattend: bool,
@@ -134,7 +133,6 @@ impl Form {
             carlui_wallpaper: false,
             power_plan: false,
             islc: false,
-            islc_dir: installed_islc(),
             cleanup: true,
             recompress: true,
             unattend: false,
@@ -173,7 +171,7 @@ impl Form {
             carlui_setup: opt_path(&self.carlui_setup),
             carlui_wallpaper: self.carlui_wallpaper,
             power_plan: self.power_plan,
-            islc_dir: self.islc.then(|| self.islc_dir.trim().into()),
+            islc: self.islc,
             cleanup_resetbase: self.cleanup,
             recompress: self.recompress.then(|| "max".to_string()),
             label: self.label.trim().to_string(),
@@ -214,11 +212,7 @@ impl Form {
             carlui_setup: show(cfg.carlui_setup),
             carlui_wallpaper: cfg.carlui_wallpaper,
             power_plan: cfg.power_plan,
-            islc: cfg.islc_dir.is_some(),
-            islc_dir: cfg
-                .islc_dir
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(installed_islc),
+            islc: cfg.islc,
             cleanup: cfg.cleanup_resetbase,
             recompress: cfg.recompress.is_some(),
             unattend: cfg.unattend.enabled,
@@ -257,11 +251,6 @@ impl Form {
             Some(t("CarlUI'nin kurulabilmesi için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "To install CarlUI, turn on the automatic setup options on the Setup tab."))
         } else if (self.power_plan || self.islc) && !self.unattend {
             Some(t("Güç planı ve ISLC için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "For the power plan and ISLC, turn on the automatic setup options on the Setup tab."))
-        } else if self.islc && !extras::is_islc_dir(Path::new(self.islc_dir.trim())) {
-            Some(t(
-                "Kurulum sekmesinden ISLC'nin kurulu olduğu klasörü seçin.",
-                "On the Setup tab, choose the folder where ISLC is installed.",
-            ))
         } else {
             None
         }
@@ -1042,22 +1031,27 @@ impl App {
         look::switch(
             ui,
             &mut f.islc,
-            t("ISLC'yi ekle ve başlangıçta çalıştır", "Add ISLC and run it at startup"),
-            t("Bekleme listesindeki belleği temizler. Ayarı ilk açılışta o bilgisayarın RAM'ine göre yapılır: boş bellek RAM'in yarısının altına inince ve bekleme listesi 1024 MB'ı geçince temizler.", "Clears memory held in the standby list. It is set up at first sign-in for the RAM of that PC: it clears when free memory is below half of the RAM and the standby list is above 1024 MB."),
+            t("ISLC'yi indir, kur ve başlangıçta çalıştır", "Download and install ISLC and run it at startup"),
+            t("Bekleme listesindeki belleği temizler. ISO oluşturulurken ISLC 1.0.4.8 Wagnardsoft'un sitesinden indirilir, yeni Windows'ta ilk açılışta kurulur ve o bilgisayarın RAM'ine göre ayarlanır.", "Clears memory held in the standby list. ISLC 1.0.4.8 is downloaded from Wagnardsoft while the ISO is built, installed at first sign-in to the new Windows and set up for the RAM of that PC."),
         );
         if f.islc {
             look::card(ui, |ui| {
-                path_row(
+                ui.label(t(
+                    "Önerilen ISLC ayarı (otomatik yapılır)",
+                    "Recommended ISLC settings (set automatically)",
+                ));
+                look::dim(
                     ui,
-                    &mut f.islc_dir,
-                    t("ISLC klasörü", "ISLC folder"),
-                    || rfd::FileDialog::new().pick_folder(),
+                    t(
+                        "Bekleme listesi sınırı: 1024 MB\nBoş bellek sınırı: RAM'in yarısı (8 GB için yaklaşık 4096, 16 GB için 8192, 32 GB için 16384 MB)\nZamanlayıcı: 0,5 ms, denetleme aralığı: 1000 ms",
+                        "Standby list limit: 1024 MB\nFree memory limit: half of the RAM (about 4096 for 8 GB, 8192 for 16 GB, 16384 MB for 32 GB)\nTimer: 0.5 ms, polling rate: 1000 ms",
+                    ),
                 );
                 look::dim(
                     ui,
                     t(
-                        "ISLC bu programla gelmez. Wagnardsoft'un sitesinden indirip kurun, sonra kurulu olduğu klasörü seçin.",
-                        "ISLC does not come with this program. Download and install it from Wagnardsoft, then choose its folder.",
+                        "Takılma sürerse ya da oyunlar yavaş yüklenirse boş bellek sınırını ISLC penceresinden düşürün, örneğin 1024 MB yapın.",
+                        "If you see stutter or games load slowly, lower the free memory limit in the ISLC window, for example to 1024 MB.",
                     ),
                 );
                 ui.hyperlink_to("wagnardsoft.com", "https://www.wagnardsoft.com");
@@ -1620,21 +1614,12 @@ fn update_config(form: &Form, kb: &str, out: &Path) -> BuildConfig {
         carlui_setup: None,
         carlui_wallpaper: false,
         power_plan: false,
-        islc_dir: None,
+        islc: false,
         // Temizlik ve sikistirma asil olusturmada yapilir.
         cleanup_resetbase: false,
         recompress: None,
         unattend: UnattendCfg::default(),
         ..form.to_config()
-    }
-}
-
-/// Bu PC'de kurulu ISLC klasoru; yoksa bos.
-fn installed_islc() -> String {
-    if extras::is_islc_dir(Path::new(extras::ISLC_DIR)) {
-        extras::ISLC_DIR.into()
-    } else {
-        String::new()
     }
 }
 
@@ -1836,7 +1821,6 @@ mod tests {
         form.user = "carl".into();
         form.power_plan = true;
         form.islc = true;
-        form.islc_dir = r"D:\ISLC".into();
 
         let json = serde_json::to_string(&form.to_config()).unwrap();
         let back = Form::from_config(serde_json::from_str(&json).unwrap(), &apps, &privacy);
@@ -1849,7 +1833,6 @@ mod tests {
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
         assert!(back.power_plan && back.islc);
-        assert_eq!(back.islc_dir, form.islc_dir);
     }
 
     #[test]
@@ -1873,7 +1856,7 @@ mod tests {
         assert!(cfg.remove_apps.is_empty() && cfg.apps_preset.is_none());
         assert!(cfg.telemetry.is_empty() && cfg.telemetry_preset.is_none());
         assert!(cfg.purge.is_empty());
-        assert!(!cfg.power_plan && cfg.islc_dir.is_none());
+        assert!(!cfg.power_plan && !cfg.islc);
         assert!(!cfg.unattend.enabled && cfg.unattend.local_account.is_none());
         // Asil olusturma guncellemeyi ikinci kez eklememeli.
         assert!(!form.to_config().latest_update);

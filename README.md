@@ -34,7 +34,8 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 - Adds your own `.msu` / `.cab` updates from a folder
 - Adds CarlUI and installs it at first sign-in
 - Adds the **CarlUI - Performance** power plan and turns it on at first sign-in
-- Adds ISLC from your own copy, starts it at sign-in and sets it up for the RAM of the PC
+- Downloads ISLC from Wagnardsoft, installs it at first sign-in, runs it at startup and sets it
+  up for the RAM of the PC
 - Writes `autounattend.xml`: edition, language, local account, and optional skipping
   of the Windows 11 hardware check and the Microsoft account requirement
 - Cleans up and recompresses the image
@@ -108,9 +109,22 @@ software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run i
 | `updates_dir` | Folder with your own `.msu` / `.cab` files |
 | `carlui_setup` | Path to `CarlUI-Setup.exe` |
 | `power_plan` | Add the CarlUI - Performance power plan. Needs `unattend` |
-| `islc_dir` | Folder where ISLC is installed, e.g. `"C:\\Program Files\\ISLC"`. Needs `unattend` |
+| `islc` | Download and add ISLC. Needs `unattend` |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |
+
+### Recommended ISLC settings
+
+cwb sets these automatically. You can change them later in the ISLC window.
+
+| Setting | Value |
+|---|---|
+| Standby list limit | 1024 MB |
+| Free memory limit | Half of the RAM: about 4096 MB for 8 GB, 8192 MB for 16 GB, 16384 MB for 32 GB |
+| Timer resolution | 0.5 ms |
+| Polling rate | 1000 ms |
+
+If you see stutter or games load slowly, lower the free memory limit, for example to 1024 MB.
 
 ## Limitations
 

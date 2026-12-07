@@ -52,6 +52,15 @@ fea3413e-7e05-4911-9a71-700331f1c294 245d8541-3943-4422-b025-13a784f679b7 1
 if ($Islc) {
     $dir = Join-Path $env:ProgramFiles 'ISLC'
     $exe = Join-Path $dir 'Intelligent standby list cleaner ISLC.exe'
+    # Original installer from Wagnardsoft, run silently. /D must come last and unquoted.
+    # Not -Wait: that would also wait for ISLC itself if the installer starts it.
+    $setup = Start-Process (Join-Path $PSScriptRoot 'ISLC-setup.exe') -ArgumentList "/S /D=$dir" -PassThru
+    [void]$setup.WaitForExit(120000)
+    # In case the installer started it: the settings are read at startup.
+    Get-Process 'Intelligent standby list cleaner ISLC' -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+
+if ($Islc -and (Test-Path $exe)) {
     # Clear the standby list when free memory drops below half of this PC's RAM.
     $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
     $free = [int][math]::Floor($ram / 1MB / 2)

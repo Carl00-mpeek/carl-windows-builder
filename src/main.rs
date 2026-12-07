@@ -437,6 +437,10 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
 
     // --- Calisma klasorleri ---
     let work = image::WorkDirs::create(&cfg.work_dir)?;
+    // Indirilemiyorsa uzun islem baslamadan belli olsun.
+    if cfg.islc && !dry_run {
+        extras::download_islc(&cfg.work_dir)?;
+    }
 
     // --- ISO mount + cikar ---
     util::step(t(
@@ -674,7 +678,7 @@ fn build_inner(
                 );
                 report.add("power_plan", name, status, "");
             }
-            if cfg.islc_dir.is_some() {
+            if cfg.islc {
                 report.add("islc", "ISLC", status, "");
             }
         }
