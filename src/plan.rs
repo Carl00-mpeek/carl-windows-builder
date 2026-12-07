@@ -1,6 +1,7 @@
 //! Plan ve geri-alma kaydi. Her calisma icin ne yapildigini (plan.json) ve
 //! mumkunse orijinal degerleri (restore.json) kaydeder.
 
+use crate::tr;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -51,8 +52,13 @@ impl Report {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(path, json)
-            .with_context(|| format!("Plan kaydedilemedi: {}", path.display()))?;
+        std::fs::write(path, json).with_context(|| {
+            tr!(
+                "Plan kaydedilemedi: {}",
+                "Could not save the plan: {}",
+                path.display()
+            )
+        })?;
         Ok(())
     }
 

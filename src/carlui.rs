@@ -1,5 +1,6 @@
 //! CarlUI kurulumunu ISO'ya ekleme ve autounattend.xml uretimi.
 
+use crate::tr;
 use crate::util;
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -9,8 +10,13 @@ pub fn stage_carlui(mnt: &Path, setup_exe: &Path) -> Result<()> {
     let dest_dir = mnt.join("Windows").join("Setup").join("Files");
     util::ensure_dir(&dest_dir)?;
     let dest = dest_dir.join("CarlUI-Setup.exe");
-    std::fs::copy(setup_exe, &dest)
-        .with_context(|| format!("CarlUI kurucusu kopyalanamadi: {}", setup_exe.display()))?;
+    std::fs::copy(setup_exe, &dest).with_context(|| {
+        tr!(
+            "CarlUI kurucusu kopyalanamadi: {}",
+            "Could not copy the CarlUI installer: {}",
+            setup_exe.display()
+        )
+    })?;
     Ok(())
 }
 
@@ -194,7 +200,12 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
 /// autounattend.xml'i ISO kokune yazar.
 pub fn write_autounattend(iso_root: &Path, xml: &str) -> Result<()> {
     let path = iso_root.join("autounattend.xml");
-    std::fs::write(&path, xml)
-        .with_context(|| format!("autounattend.xml yazilamadi: {}", path.display()))?;
+    std::fs::write(&path, xml).with_context(|| {
+        tr!(
+            "autounattend.xml yazilamadi: {}",
+            "Could not write autounattend.xml: {}",
+            path.display()
+        )
+    })?;
     Ok(())
 }

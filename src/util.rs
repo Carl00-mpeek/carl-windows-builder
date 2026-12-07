@@ -1,5 +1,6 @@
 //! Ortak yardimcilar: surec calistirma, yonetici kontrolu, gunlukleme.
 
+use crate::tr;
 use anyhow::{anyhow, Context, Result};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -16,11 +17,12 @@ pub fn run(program: &str, args: &[&str]) -> Result<String> {
         let code = out.status.code().unwrap_or(-1);
         let stderr = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        return Err(anyhow!(
+        return Err(anyhow!(tr!(
             "'{program}' hata ile bitti (kod {code}).\nstdout:\n{}\nstderr:\n{}",
+            "'{program}' failed (code {code}).\nstdout:\n{}\nstderr:\n{}",
             stdout.trim(),
             stderr.trim()
-        ));
+        )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -32,7 +34,7 @@ pub fn capture(program: &str, args: &[&str]) -> Result<Output> {
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .with_context(|| format!("'{program}' baslatilamadi"))
+        .with_context(|| tr!("'{program}' baslatilamadi", "Could not start '{program}'"))
 }
 
 /// Komutu calistirir, cikisi dogrudan konsola aktarir (uzun DISM islemleri icin).
@@ -42,7 +44,7 @@ pub fn run_streaming(program: &str, args: &[&str]) -> Result<i32> {
         .args(args)
         .stdin(Stdio::null())
         .status()
-        .with_context(|| format!("'{program}' baslatilamadi"))?;
+        .with_context(|| tr!("'{program}' baslatilamadi", "Could not start '{program}'"))?;
     Ok(status.code().unwrap_or(-1))
 }
 
@@ -72,10 +74,11 @@ pub fn ps_escape(path: &Path) -> String {
 pub fn relaunch_elevated(profile: &Path) -> Result<()> {
     let exe = ps_escape(&std::env::current_exe()?);
     powershell(&format!(
-        "$ErrorActionPreference='Stop'; Start-Process -FilePath '{exe}' -Verb RunAs -ArgumentList 'gui --handover \"{}\"'",
+        "$ErrorActionPreference='Stop'; Start-Process -FilePath '{exe}' -Verb RunAs -ArgumentList 'gui --lang {} --handover \"{}\"'",
+        crate::lang::current().code(),
         ps_escape(profile)
     ))
-    .map_err(|_| anyhow!("Yönetici olarak açılamadı (izin verilmedi)."))?;
+    .map_err(|_| anyhow!(tr!("Yönetici olarak açılamadı (izin verilmedi).", "Could not reopen as administrator (permission was not given).")))?;
     Ok(())
 }
 
@@ -108,8 +111,13 @@ pub fn is_elevated() -> bool {
 /// Belirtilen yolun var oldugundan emin olur; yoksa olusturur.
 pub fn ensure_dir(path: &Path) -> Result<()> {
     if !path.exists() {
-        std::fs::create_dir_all(path)
-            .with_context(|| format!("Klasor olusturulamadi: {}", path.display()))?;
+        std::fs::create_dir_all(path).with_context(|| {
+            tr!(
+                "Klasor olusturulamadi: {}",
+                "Could not create the folder: {}",
+                path.display()
+            )
+        })?;
     }
     Ok(())
 }

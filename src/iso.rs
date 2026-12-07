@@ -1,6 +1,8 @@
 //! Onyuklenebilir ISO uretimi. Oncelik: ADK oscdimg. Yoksa: Windows yerlesik
 //! IMAPI2 (PowerShell) ile UEFI onyuklemeli ISO (en iyi caba).
 
+use crate::lang::t;
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Result};
 use std::path::{Path, PathBuf};
@@ -31,12 +33,19 @@ pub fn find_oscdimg() -> Option<PathBuf> {
 /// ISO olusturur. oscdimg varsa onu, yoksa IMAPI2 fallback'i dener.
 pub fn build_iso(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Path) -> Result<()> {
     if let Some(oscdimg) = find_oscdimg() {
-        util::step(&format!("oscdimg kullaniliyor: {}", oscdimg.display()));
+        util::step(&tr!(
+            "oscdimg kullaniliyor: {}",
+            "Using oscdimg: {}",
+            oscdimg.display()
+        ));
         build_with_oscdimg(&oscdimg, iso_root, out_iso, label)
     } else {
-        util::warn("oscdimg (ADK) bulunamadi; IMAPI2 (UEFI) fallback deneniyor.");
+        util::warn(t(
+            "oscdimg (ADK) bulunamadi; IMAPI2 (UEFI) fallback deneniyor.",
+            "oscdimg (ADK) not found; trying IMAPI2 (UEFI) instead.",
+        ));
         util::warn(
-            "Daha saglam BIOS+UEFI ISO icin Windows ADK 'Deployment Tools' kurulmasi onerilir.",
+            t("Daha saglam BIOS+UEFI ISO icin Windows ADK 'Deployment Tools' kurulmasi onerilir.", "For a more reliable BIOS+UEFI ISO, installing the Windows ADK 'Deployment Tools' is recommended."),
         );
         build_with_imapi2(iso_root, out_iso, label, scratch)
     }
@@ -72,9 +81,10 @@ fn build_with_oscdimg(oscdimg: &Path, iso_root: &Path, out_iso: &Path, label: &s
         args.pop();
         args.push(&bootdata);
     } else {
-        return Err(anyhow!(
-            "Onyukleme dosyalari bulunamadi (etfsboot.com / efisys.bin). ISO onyuklenemez olurdu."
-        ));
+        return Err(anyhow!(tr!(
+            "Onyukleme dosyalari bulunamadi (etfsboot.com / efisys.bin). ISO onyuklenemez olurdu.",
+            "Boot files not found (etfsboot.com / efisys.bin). The ISO would not boot."
+        )));
     }
 
     args.push(&root_s);
@@ -84,7 +94,10 @@ fn build_with_oscdimg(oscdimg: &Path, iso_root: &Path, out_iso: &Path, label: &s
     util::info(&format!("oscdimg {}", args.join(" ")));
     let code = util::run_streaming(&oscdimg_s, &args)?;
     if code != 0 {
-        return Err(anyhow!("oscdimg hata kodu {code}"));
+        return Err(anyhow!(tr!(
+            "oscdimg hata kodu {code}",
+            "oscdimg failed with code {code}"
+        )));
     }
     Ok(())
 }
@@ -97,9 +110,10 @@ fn build_with_imapi2(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Pat
         .join("boot")
         .join("efisys.bin");
     if !uefi.exists() {
-        return Err(anyhow!(
-            "efisys.bin yok; IMAPI2 ile onyuklenebilir ISO uretilemez. ADK oscdimg kullanin."
-        ));
+        return Err(anyhow!(tr!(
+            "efisys.bin yok; IMAPI2 ile onyuklenebilir ISO uretilemez. ADK oscdimg kullanin.",
+            "efisys.bin is missing; IMAPI2 cannot create a bootable ISO. Use oscdimg from the ADK."
+        )));
     }
 
     // Kanitlanmis "New-ISOFile" deseni: IMAPI2FS + gomulu C# ISOFile yardimcisi
@@ -163,7 +177,10 @@ Write-Output 'IMAPI2-OK'
     std::fs::write(&script_path, format!("\u{feff}{script}"))?;
     let out = util::powershell(&format!("& '{}'", util::ps_escape(&script_path)))?;
     if !out.contains("IMAPI2-OK") {
-        return Err(anyhow!("IMAPI2 ISO uretimi dogrulanamadi:\n{out}"));
+        return Err(anyhow!(tr!(
+            "IMAPI2 ISO uretimi dogrulanamadi:\n{out}",
+            "Could not confirm that IMAPI2 created the ISO:\n{out}"
+        )));
     }
     Ok(())
 }

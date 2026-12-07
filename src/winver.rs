@@ -1,6 +1,7 @@
 //! Mount edilmis imajin surum/build tespiti (offline SOFTWARE hive'indan).
 
 use crate::registry::{Hive, OfflineHives};
+use crate::tr;
 use anyhow::Result;
 use std::path::Path;
 
@@ -82,8 +83,8 @@ struct KnownBuild {
 const KNOWN: &[KnownBuild] = &[
     KnownBuild {
         build: 19045,
-        latest_ubr: 5247,
-        note: "Win10 22H2 (destek bitti, ESU)",
+        latest_ubr: 6456,
+        note: "Win10 22H2",
     },
     KnownBuild {
         build: 22621,
@@ -113,24 +114,21 @@ pub fn check_outdated(v: &WinVersion) -> OutdatedVerdict {
         if v.ubr < k.latest_ubr {
             return OutdatedVerdict {
                 outdated: true,
-                message: format!(
-                    "Imaj UBR {} < referans son UBR {} ({}). Guncelleme ONERILIR (temizlikten ONCE). [referans statik, dogrulanmadi]",
+                message: tr!("Imaj UBR {} < referans son UBR {} ({}). Guncelleme ONERILIR (temizlikten ONCE). [referans statik, dogrulanmadi]", "Image UBR {} < latest reference UBR {} ({}). Updating is RECOMMENDED (BEFORE cleanup). [static reference, not verified]",
                     v.ubr, k.latest_ubr, k.note
                 ),
             };
         }
         return OutdatedVerdict {
             outdated: false,
-            message: format!(
-                "Imaj guncel gorunuyor (UBR {} >= referans {}) [referans statik, dogrulanmadi].",
+            message: tr!("Imaj guncel gorunuyor (UBR {} >= referans {}) [referans statik, dogrulanmadi].", "The image looks up to date (UBR {} >= reference {}) [static reference, not verified].",
                 v.ubr, k.latest_ubr
             ),
         };
     }
     OutdatedVerdict {
         outdated: false,
-        message: format!(
-            "Build {} referans tabloda yok; guncellik elle dogrulanmali (release-health sayfasi).",
+        message: tr!("Build {} referans tabloda yok; guncellik elle dogrulanmali (release-health sayfasi).", "Build {} is not in the reference table; check whether it is current by hand (release-health page).",
             v.current_build
         ),
     }

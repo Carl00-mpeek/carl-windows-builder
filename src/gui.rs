@@ -6,7 +6,9 @@
 use crate::catalog::{self, Catalog, Item, Risk};
 use crate::config::{BuildConfig, LocalAccountCfg, UnattendCfg};
 use crate::dism::ImageEntry;
+use crate::lang::{self, t, Lang};
 use crate::look::{self, icon};
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Context as _, Result};
 use eframe::egui::{self, RichText};
@@ -46,9 +48,15 @@ pub fn run(handover: Option<PathBuf>) -> Result<()> {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("Carl Windows Builder")
-            .set_description(format!("Arayüz açılamadı: {e}"))
+            .set_description(tr!(
+                "Arayüz açılamadı: {e}",
+                "Could not open the window: {e}"
+            ))
             .show();
-        return Err(anyhow!("Arayuz acilamadi: {e}"));
+        return Err(anyhow!(tr!(
+            "Arayuz acilamadi: {e}",
+            "Could not open the window: {e}"
+        )));
     }
     Ok(())
 }
@@ -88,6 +96,7 @@ struct Form {
     privacy: BTreeSet<String>,
     /// Bunlardan kapatmakla kalmayip silinecek olanlar.
     purge: BTreeSet<String>,
+    latest_update: bool,
     updates_dir: String,
     carlui_setup: String,
     carlui_wallpaper: bool,
@@ -112,6 +121,7 @@ impl Form {
             removed: preset(apps),
             privacy: preset(privacy),
             purge: BTreeSet::new(),
+            latest_update: false,
             updates_dir: String::new(),
             carlui_setup: String::new(),
             carlui_wallpaper: false,
@@ -122,7 +132,12 @@ impl Form {
             bypass_msa: false,
             user: String::new(),
             password: String::new(),
-            locale: "tr-TR".into(),
+            // ISO cogunlukla kullanicinin Windows'uyla ayni dildedir.
+            locale: match Lang::of_windows() {
+                Lang::Tr => "tr-TR",
+                Lang::En => "en-US",
+            }
+            .into(),
             label: "CARL_WIN".into(),
         }
     }
@@ -141,6 +156,7 @@ impl Form {
             telemetry: self.privacy.iter().cloned().collect(),
             telemetry_preset: None,
             purge: self.purge.iter().cloned().collect(),
+            latest_update: self.latest_update,
             updates_dir: opt_path(&self.updates_dir),
             carlui_setup: opt_path(&self.carlui_setup),
             carlui_wallpaper: self.carlui_wallpaper,
@@ -180,6 +196,7 @@ impl Form {
                 .chain(cfg.purge.iter().cloned())
                 .collect(),
             purge: cfg.purge.into_iter().collect(),
+            latest_update: cfg.latest_update,
             updates_dir: show(cfg.updates_dir),
             carlui_setup: show(cfg.carlui_setup),
             carlui_wallpaper: cfg.carlui_wallpaper,
@@ -198,15 +215,27 @@ impl Form {
     /// Derlemeye engel olan ilk eksigi dondurur.
     fn problem(&self) -> Option<&'static str> {
         if self.iso_in.trim().is_empty() {
-            Some("Önce Kaynak sekmesinden bir Windows ISO'su seçin.")
+            Some(t(
+                "Önce Kaynak sekmesinden bir Windows ISO'su seçin.",
+                "First choose a Windows ISO on the Source tab.",
+            ))
         } else if self.edition_index.is_none() {
-            Some("Kaynak sekmesinden ISO'yu okutup bir sürüm (Home, Pro...) seçin.")
+            Some(t(
+                "Kaynak sekmesinden ISO'yu okutup bir sürüm (Home, Pro...) seçin.",
+                "On the Source tab, read the ISO and pick an edition (Home, Pro...).",
+            ))
         } else if self.out_iso.trim().is_empty() {
-            Some("Kaynak sekmesinden yeni ISO'nun kaydedileceği yeri seçin.")
+            Some(t(
+                "Kaynak sekmesinden yeni ISO'nun kaydedileceği yeri seçin.",
+                "On the Source tab, choose where to save the new ISO.",
+            ))
         } else if self.work_dir.trim().is_empty() {
-            Some("Kaynak sekmesinden bir çalışma klasörü seçin.")
+            Some(t(
+                "Kaynak sekmesinden bir çalışma klasörü seçin.",
+                "On the Source tab, choose a working folder.",
+            ))
         } else if !self.carlui_setup.trim().is_empty() && !self.unattend {
-            Some("CarlUI'nin kurulabilmesi için Kurulum sekmesinde otomatik kurulum ayarlarını açın.")
+            Some(t("CarlUI'nin kurulabilmesi için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "To install CarlUI, turn on the automatic setup options on the Setup tab."))
         } else {
             None
         }
@@ -232,11 +261,7 @@ struct App {
 
 impl App {
     fn new() -> Result<Self> {
-        // Kataloglar exe'nin yanindaysa onlar, degilse gomulu olanlar.
-        let exe = std::env::current_exe()?;
-        let base = exe.parent().unwrap_or(Path::new("."));
-        let apps = catalog::load_catalog("apps.json", catalog::BUILTIN_APPS, base)?;
-        let privacy = catalog::load_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY, base)?;
+        let (apps, privacy) = load_catalogs()?;
         let (tx, rx) = channel();
         Ok(App {
             form: Form::new(&apps, &privacy),
@@ -253,6 +278,20 @@ impl App {
             tx,
             rx,
         })
+    }
+
+    fn switch_language(&mut self, lang: Lang) {
+        lang::choose(lang);
+        // Eski dildeki mesaj kalmasin; katalog metinleri yuklenirken secilir.
+        self.status = None;
+        match load_catalogs() {
+            Ok((apps, privacy)) => {
+                self.apps = apps;
+                self.privacy = privacy;
+                self.search.clear();
+            }
+            Err(e) => self.status = Some((false, format!("{e:#}"))),
+        }
     }
 
     fn set_result(&mut self, result: Result<String>) {
@@ -272,12 +311,22 @@ impl App {
                         .edition_index
                         .filter(|i| list.iter().any(|e| e.index == *i));
                     self.form.edition_index = keep.or(list.first().map(|e| e.index));
-                    self.status = Some((true, format!("ISO okundu: {} sürüm var.", list.len())));
+                    self.status = Some((
+                        true,
+                        tr!(
+                            "ISO okundu: {} sürüm var.",
+                            "ISO read. Editions found: {}.",
+                            list.len()
+                        ),
+                    ));
                     self.editions = list;
                 }
                 Event::Editions(Err(e)) => {
                     self.job = Job::Idle;
-                    self.status = Some((false, format!("ISO okunamadı: {e}")));
+                    self.status = Some((
+                        false,
+                        tr!("ISO okunamadı: {e}", "Could not read the ISO: {e}"),
+                    ));
                 }
                 Event::Log(line) => {
                     if self.log.len() >= MAX_LOG_LINES {
@@ -288,11 +337,22 @@ impl App {
                 Event::Finished(ok) => {
                     self.job = Job::Idle;
                     self.status = Some(if ok {
-                        (true, "İşlem bitti. Özet günlüğün sonunda.".into())
+                        (
+                            true,
+                            t(
+                                "İşlem bitti. Özet günlüğün sonunda.",
+                                "Finished. The summary is at the end of the log.",
+                            )
+                            .into(),
+                        )
                     } else {
                         (
                             false,
-                            "İşlem başarısız oldu. Nedeni günlüğün sonunda.".into(),
+                            t(
+                                "İşlem başarısız oldu. Nedeni günlüğün sonunda.",
+                                "The process failed. The reason is at the end of the log.",
+                            )
+                            .into(),
                         )
                     });
                 }
@@ -338,7 +398,7 @@ impl App {
             Ok(c) => c,
             Err(e) => {
                 let _ = std::fs::remove_file(&cfg_path);
-                return Err(e).context("Derleme başlatılamadı");
+                return Err(e).context(t("Derleme başlatılamadı", "Could not start the build"));
             }
         };
         let out = child.stdout.take().map(|s| self.forward(s, ctx));
@@ -387,8 +447,8 @@ impl App {
 
     fn save_profile(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Profil", &["json"])
-            .set_file_name("carl-profil.json")
+            .add_filter(t("Profil", "Profile"), &["json"])
+            .set_file_name(t("carl-profil.json", "carl-profile.json"))
             .save_file()
         else {
             return;
@@ -397,13 +457,13 @@ impl App {
             .form
             .to_config()
             .save(&path)
-            .map(|_| format!("Profil kaydedildi: {}", path.display()));
+            .map(|_| tr!("Profil kaydedildi: {}", "Profile saved: {}", path.display()));
         self.set_result(result);
     }
 
     fn load_profile(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Profil", &["json"])
+            .add_filter(t("Profil", "Profile"), &["json"])
             .pick_file()
         else {
             return;
@@ -411,7 +471,7 @@ impl App {
         let result = BuildConfig::from_file(&path).map(|cfg| {
             self.form = Form::from_config(cfg, &self.apps, &self.privacy);
             self.editions.clear();
-            format!("Profil yüklendi: {}", path.display())
+            tr!("Profil yüklendi: {}", "Profile loaded: {}", path.display())
         });
         self.set_result(result);
     }
@@ -448,7 +508,15 @@ impl App {
                     self.read_iso(ctx);
                 }
             }
-            Err(e) => self.status = Some((false, format!("Seçimler taşınamadı: {e:#}"))),
+            Err(e) => {
+                self.status = Some((
+                    false,
+                    tr!(
+                        "Seçimler taşınamadı: {e:#}",
+                        "Could not carry over your choices: {e:#}"
+                    ),
+                ))
+            }
         }
     }
 
@@ -461,8 +529,15 @@ impl App {
             ui,
             icon::SHIELD,
             look::ORANGE,
-            "ISO okumak ve oluşturmak için yönetici izni gerekir.",
-            |ui| clicked = ui.button("Yönetici olarak aç").clicked(),
+            t(
+                "ISO okumak ve oluşturmak için yönetici izni gerekir.",
+                "Reading and building an ISO requires administrator rights.",
+            ),
+            |ui| {
+                clicked = ui
+                    .button(t("Yönetici olarak aç", "Reopen as administrator"))
+                    .clicked()
+            },
         );
         ui.add_space(4.0);
         if clicked {
@@ -475,20 +550,28 @@ impl App {
     fn source_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            "Kaynak",
-            "Microsoft'tan indirdiğiniz ISO'yu seçin. Orijinal dosya değiştirilmez.",
+            t("Kaynak", "Source"),
+            t(
+                "Microsoft'tan indirdiğiniz ISO'yu seçin. Orijinal dosya değiştirilmez.",
+                "Choose the ISO you downloaded from Microsoft. The original file is not changed.",
+            ),
         );
         self.admin_notice(ui);
 
-        look::section(ui, "Windows ISO'su");
+        look::section(ui, t("Windows ISO'su", "Windows ISO"));
         let mut read = false;
         look::card(ui, |ui| {
             let before = self.form.iso_in.clone();
-            let picked = path_row(ui, &mut self.form.iso_in, "Örnek: D:\\Win11.iso", || {
-                rfd::FileDialog::new()
-                    .add_filter("ISO", &["iso"])
-                    .pick_file()
-            });
+            let picked = path_row(
+                ui,
+                &mut self.form.iso_in,
+                t("Örnek: D:\\Win11.iso", "Example: D:\\Win11.iso"),
+                || {
+                    rfd::FileDialog::new()
+                        .add_filter("ISO", &["iso"])
+                        .pick_file()
+                },
+            );
             if picked || self.form.iso_in != before {
                 self.editions.clear();
                 self.form.edition_index = None;
@@ -502,25 +585,41 @@ impl App {
             }
         });
 
-        look::section(ui, "Windows sürümü");
+        look::section(ui, t("Windows sürümü", "Windows edition"));
         if self.editions.is_empty() {
             look::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     if self.job == Job::ReadingIso {
                         ui.spinner();
-                        ui.label("ISO okunuyor...");
+                        ui.label(t("ISO okunuyor...", "Reading the ISO..."));
                         return;
                     }
                     let can_read = self.elevated && !self.form.iso_in.trim().is_empty();
                     read |= ui
-                        .add_enabled(can_read, look::button(icon::REFRESH, "ISO'yu oku"))
-                        .on_disabled_hover_text(
-                            "ISO seçili olmalı ve program yönetici olarak açılmalı.",
+                        .add_enabled(
+                            can_read,
+                            look::button(icon::REFRESH, t("ISO'yu oku", "Read ISO")),
                         )
+                        .on_disabled_hover_text(t(
+                            "ISO seçili olmalı ve program yönetici olarak açılmalı.",
+                            "Choose an ISO and run the program as administrator.",
+                        ))
                         .clicked();
                     match self.form.edition_index {
-                        Some(i) => look::dim(ui, &format!("Profildeki sürüm: {i} numara.")),
-                        None => look::dim(ui, "Sürümler (Home, Pro...) burada listelenir."),
+                        Some(i) => look::dim(
+                            ui,
+                            &tr!(
+                                "Profildeki sürüm: {i} numara.",
+                                "Edition in the profile: number {i}."
+                            ),
+                        ),
+                        None => look::dim(
+                            ui,
+                            t(
+                                "Sürümler (Home, Pro...) burada listelenir.",
+                                "Editions (Home, Pro...) are listed here.",
+                            ),
+                        ),
                     }
                 });
             });
@@ -533,25 +632,37 @@ impl App {
                     let on = self.form.edition_index == Some(e.index);
                     look::Tile {
                         radio: true,
-                        ..look::Tile::switch(name.unwrap_or("(adsız)"), "", on)
+                        ..look::Tile::switch(name.unwrap_or(t("(adsız)", "(unnamed)")), "", on)
                     }
                 })
                 .collect();
             if let Some(i) = look::tiles(ui, &list) {
                 self.form.edition_index = Some(self.editions[i].index);
             }
-            look::dim(ui, "Yeni ISO'da yalnızca seçtiğiniz sürüm bulunur.");
+            look::dim(
+                ui,
+                t(
+                    "Yeni ISO'da yalnızca seçtiğiniz sürüm bulunur.",
+                    "The new ISO contains only the edition you pick.",
+                ),
+            );
         }
         if read {
             self.read_iso(ui.ctx());
         }
 
-        look::section(ui, "Yeni ISO nereye kaydedilsin?");
+        look::section(
+            ui,
+            t(
+                "Yeni ISO nereye kaydedilsin?",
+                "Where should the new ISO be saved?",
+            ),
+        );
         look::card(ui, |ui| {
             path_row(
                 ui,
                 &mut self.form.out_iso,
-                "Örnek: D:\\CarlWindows.iso",
+                t("Örnek: D:\\CarlWindows.iso", "Example: D:\\CarlWindows.iso"),
                 || {
                     rfd::FileDialog::new()
                         .add_filter("ISO", &["iso"])
@@ -561,7 +672,7 @@ impl App {
             );
         });
 
-        look::section(ui, "Çalışma klasörü");
+        look::section(ui, t("Çalışma klasörü", "Working folder"));
         look::card(ui, |ui| {
             path_row(ui, &mut self.form.work_dir, "", || {
                 // Secilen klasorun icine ayri bir klasor: kullanicinin dosyalarina karismasin.
@@ -569,18 +680,31 @@ impl App {
                     .pick_folder()
                     .map(|p| p.join("cwb-work"))
             });
-            look::dim(ui, "Geçici dosyalar için 30-40 GB boş alan gerekir.");
+            look::dim(
+                ui,
+                t(
+                    "Geçici dosyalar için 30-40 GB boş alan gerekir.",
+                    "Temporary files need 30-40 GB of free space.",
+                ),
+            );
         });
     }
 
     fn apps_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            "Uygulamalar",
-            "Açık olanlar ISO'da kalır, kapattıklarınız kaldırılır.",
+            t("Uygulamalar", "Apps"),
+            t(
+                "Açık olanlar ISO'da kalır, kapattıklarınız kaldırılır.",
+                "Apps that are on stay in the ISO. Apps you turn off are removed.",
+            ),
         );
         let sets = [preset(&self.apps), BTreeSet::new(), selectable(&self.apps)];
-        let names = ["Önerilen", "Hepsi kalsın", "Hepsini kaldır"];
+        let names = [
+            t("Önerilen", "Recommended"),
+            t("Hepsi kalsın", "Keep all"),
+            t("Hepsini kaldır", "Remove all"),
+        ];
         let now = sets.iter().position(|s| *s == self.form.removed);
         if let Some(i) = list_bar(ui, &names, now, &mut self.search) {
             self.form.removed = sets[i].clone();
@@ -592,9 +716,9 @@ impl App {
     fn system_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            "Sistem ve gizlilik",
-            "Açık olanlar Windows'ta olduğu gibi kalır. Kapat çalışmasını durdurur, \
-             Kaldır dosyalarını veya servisini de siler.",
+            t("Sistem ve gizlilik", "System and privacy"),
+            t("Açık olanlar Windows'ta olduğu gibi kalır. Kapat çalışmasını durdurur, \
+             Kaldır dosyalarını veya servisini de siler.", "Items that are on stay as they are in Windows. Off stops them from running, Remove also deletes their files or service."),
         );
         // "Tüm gizlilik" Update, Defender ve OneDrive'a dokunmaz.
         let private = self
@@ -605,7 +729,11 @@ impl App {
             .map(|i| i.id.clone())
             .collect();
         let sets = [preset(&self.privacy), BTreeSet::new(), private];
-        let names = ["Önerilen", "Hepsi açık", "Tüm gizlilik"];
+        let names = [
+            t("Önerilen", "Recommended"),
+            t("Hepsi açık", "All on"),
+            t("Tüm gizlilik", "Full privacy"),
+        ];
         let now = sets
             .iter()
             .position(|s| *s == self.form.privacy && self.form.purge.is_empty());
@@ -628,93 +756,136 @@ impl App {
         let f = &mut self.form;
         look::title(
             ui,
-            "Kurulum",
-            "Windows kurulurken ve ilk açılışta yapılacaklar.",
+            t("Kurulum", "Setup"),
+            t(
+                "Windows kurulurken ve ilk açılışta yapılacaklar.",
+                "What happens during Windows setup and at first sign-in.",
+            ),
         );
-        look::section(ui, "Otomatik kurulum");
+        look::section(ui, t("Otomatik kurulum", "Automatic setup"));
         look::switch(
             ui,
             &mut f.unattend,
-            "Otomatik kurulum ayarları",
-            "ISO'ya autounattend.xml ekler. Dili ve Windows sürümünü kurulumda önceden seçer. \
-             Disk seçimi yine size sorulur.",
+            t("Otomatik kurulum ayarları", "Automatic setup options"),
+            t("ISO'ya autounattend.xml ekler. Dili ve Windows sürümünü kurulumda önceden seçer. \
+             Disk seçimi yine size sorulur.", "Adds autounattend.xml to the ISO. The language and Windows edition are chosen for you during setup. You still pick the disk yourself."),
         );
         ui.add_enabled_ui(f.unattend, |ui| {
             look::switch(
                 ui,
                 &mut f.bypass_msa,
-                "Microsoft hesabı zorunluluğunu atla",
-                "Yerel hesapla kurulum yapılabilir. Yeni Windows 11 sürümlerinde etkisiz kalabilir.",
+                t("Microsoft hesabı zorunluluğunu atla", "Skip the Microsoft account requirement"),
+                t("Yerel hesapla kurulum yapılabilir. Yeni Windows 11 sürümlerinde etkisiz kalabilir.", "Lets you set up with a local account. It may not work on newer Windows 11 versions."),
             );
             look::switch(
                 ui,
                 &mut f.bypass_hw,
-                "Windows 11 donanım kontrolünü atla",
-                "TPM, Secure Boot, işlemci ve RAM kontrolleri atlanır. Desteklenmeyen \
-                 bilgisayarlar içindir.",
+                t("Windows 11 donanım kontrolünü atla", "Skip the Windows 11 hardware check"),
+                t("TPM, Secure Boot, işlemci ve RAM kontrolleri atlanır. Desteklenmeyen \
+                 bilgisayarlar içindir.", "Skips the TPM, Secure Boot, processor and RAM checks. Meant for unsupported computers."),
             );
             look::card(ui, |ui| {
-                field(ui, "Dil", "ISO'nun diliyle aynı olmalı", &mut f.locale, false);
-                field(ui, "Yerel kullanıcı adı", "İsteğe bağlı", &mut f.user, false);
-                field(ui, "Parola", "İsteğe bağlı", &mut f.password, true);
+                field(ui, t("Dil", "Windows language"), t("ISO'nun diliyle aynı olmalı", "Must match the ISO language"), &mut f.locale, false);
+                field(ui, t("Yerel kullanıcı adı", "Local user name"), t("İsteğe bağlı", "Optional"), &mut f.user, false);
+                field(ui, t("Parola", "Password"), t("İsteğe bağlı", "Optional"), &mut f.password, true);
             });
             if !f.password.is_empty() {
                 look::notice(
                     ui,
                     icon::WARNING,
                     look::ORANGE,
-                    "Parola, ISO'nun içine ve kaydettiğiniz profile düz metin olarak yazılır.",
+                    t("Parola, ISO'nun içine ve kaydettiğiniz profile düz metin olarak yazılır.", "The password is written as plain text into the ISO and into any profile you save."),
                     |_| {},
                 );
             }
         });
 
-        look::section(ui, "Güncelleme klasörü");
+        look::section(ui, t("Güncellemeler", "Updates"));
+        look::switch(
+            ui,
+            &mut f.latest_update,
+            t("Windows'u son güncellemeyle hazırla", "Include the latest Windows update"),
+            t("ISO'nuza uygun son toplu güncelleme Microsoft'tan indirilip eklenir. İndirme Windows 10 için \
+             yaklaşık 730 MB, yeni Windows 11 sürümleri için 5 GB'tan fazladır. Windows 10, ücretsiz son güncelleme olan \
+             Ekim 2025'te kalır. Windows 10'u 11'e ya da 23H2'yi 24H2'ye çevirmez; bunun için yeni ISO gerekir.", "Downloads the latest cumulative update for your ISO from Microsoft and adds it. The download is about 730 MB for Windows 10 and over 5 GB for recent Windows 11 versions. Windows 10 stops at October 2025, its last free update. This does not turn Windows 10 into 11 or 23H2 into 24H2; that needs a newer ISO."),
+        );
         look::card(ui, |ui| {
-            path_row(ui, &mut f.updates_dir, "İsteğe bağlı", || {
-                rfd::FileDialog::new().pick_folder()
-            });
-            look::dim(ui, "İçindeki .msu ve .cab dosyaları ISO'ya eklenir.");
+            path_row(
+                ui,
+                &mut f.updates_dir,
+                t("İsteğe bağlı", "Optional"),
+                || rfd::FileDialog::new().pick_folder(),
+            );
+            look::dim(
+                ui,
+                t(
+                    "Kendi güncelleme klasörünüz. İçindeki .msu ve .cab dosyaları ISO'ya eklenir.",
+                    "Your own updates folder. The .msu and .cab files in it are added to the ISO.",
+                ),
+            );
         });
 
         look::section(ui, "CarlUI");
         look::card(ui, |ui| {
-            path_row(ui, &mut f.carlui_setup, "İsteğe bağlı", || {
-                rfd::FileDialog::new()
-                    .add_filter("Kurucu", &["exe"])
-                    .pick_file()
-            });
-            look::dim(ui, "CarlUI-Setup.exe dosyası. İlk açılışta kurulur.");
+            path_row(
+                ui,
+                &mut f.carlui_setup,
+                t("İsteğe bağlı", "Optional"),
+                || {
+                    rfd::FileDialog::new()
+                        .add_filter(t("Kurucu", "Installer"), &["exe"])
+                        .pick_file()
+                },
+            );
+            look::dim(
+                ui,
+                t(
+                    "CarlUI-Setup.exe dosyası. İlk açılışta kurulur.",
+                    "The CarlUI-Setup.exe file. It is installed at first sign-in.",
+                ),
+            );
         });
         ui.add_enabled_ui(!f.carlui_setup.trim().is_empty(), |ui| {
             look::switch(
                 ui,
                 &mut f.carlui_wallpaper,
-                "CarlUI duvar kağıdını da uygula",
+                t(
+                    "CarlUI duvar kağıdını da uygula",
+                    "Also apply the CarlUI wallpaper",
+                ),
                 "",
             );
         });
 
-        look::section(ui, "ISO boyutu");
+        look::section(ui, t("ISO boyutu", "ISO size"));
         look::switch(
             ui,
             &mut f.cleanup,
-            "Bileşen deposunu temizle",
-            "ISO küçülür. Eklenmiş güncellemeler sonradan kaldırılamaz.",
+            t("Bileşen deposunu temizle", "Clean up the component store"),
+            t(
+                "ISO küçülür. Eklenmiş güncellemeler sonradan kaldırılamaz.",
+                "Makes the ISO smaller. Updates already included cannot be uninstalled later.",
+            ),
         );
         look::switch(
             ui,
             &mut f.recompress,
-            "Yeniden sıkıştır",
-            "ISO küçülür, oluşturma işlemi uzar.",
+            t("Yeniden sıkıştır", "Recompress"),
+            t(
+                "ISO küçülür, oluşturma işlemi uzar.",
+                "Makes the ISO smaller, but the build takes longer.",
+            ),
         );
     }
 
     fn build_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            "Oluştur",
-            "Deneme, neyin değişeceğini yeni ISO üretmeden raporlar.",
+            t("Oluştur", "Build"),
+            t(
+                "Deneme, neyin değişeceğini yeni ISO üretmeden raporlar.",
+                "A dry run reports what would change without creating a new ISO.",
+            ),
         );
         self.admin_notice(ui);
         let f = &self.form;
@@ -723,20 +894,30 @@ impl App {
             .iter()
             .find(|e| Some(e.index) == f.edition_index)
             .and_then(|e| e.name.clone())
-            .or(f.edition_index.map(|i| format!("{i} numaralı sürüm")))
-            .unwrap_or_else(|| "Seçilmedi".into());
+            .or(f
+                .edition_index
+                .map(|i| tr!("{i} numaralı sürüm", "Edition number {i}")))
+            .unwrap_or_else(|| t("Seçilmedi", "Not chosen").into());
         ui.columns(3, |c| {
-            look::stat(&mut c[0], "Sürüm", &edition);
+            look::stat(&mut c[0], t("Sürüm", "Edition"), &edition);
             look::stat(
                 &mut c[1],
-                "Kaldırılacak uygulama",
+                t("Kaldırılacak uygulama", "Apps to remove"),
                 &f.removed.len().to_string(),
             );
             let system = match f.purge.len() {
                 0 => f.privacy.len().to_string(),
-                n => format!("{} ({n} kaldırılacak)", f.privacy.len()),
+                n => tr!(
+                    "{} ({n} kaldırılacak)",
+                    "{} ({n} to remove)",
+                    f.privacy.len()
+                ),
             };
-            look::stat(&mut c[2], "Kapatılacak sistem ayarı", &system);
+            look::stat(
+                &mut c[2],
+                t("Kapatılacak sistem ayarı", "System items to turn off"),
+                &system,
+            );
         });
 
         let problem = f.problem();
@@ -747,31 +928,44 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(ready, look::primary(icon::PLAY, "ISO oluştur"))
+                .add_enabled(
+                    ready,
+                    look::primary(icon::PLAY, t("ISO oluştur", "Build ISO")),
+                )
                 .clicked()
             {
                 self.confirm_build = true;
             }
-            let test = look::button(icon::TEST, "Deneme yap").min_size([120.0, 36.0].into());
+            let test =
+                look::button(icon::TEST, t("Deneme yap", "Dry run")).min_size([120.0, 36.0].into());
             if ui.add_enabled(ready, test).clicked() {
                 self.start_build(ui.ctx(), true);
             }
             if self.job == Job::Building {
                 ui.spinner();
-                ui.label("Çalışıyor. Uzun sürebilir, pencereyi kapatmayın.");
+                ui.label(t(
+                    "Çalışıyor. Uzun sürebilir, pencereyi kapatmayın.",
+                    "Working. This can take a while, keep the window open.",
+                ));
             } else if !self.log.is_empty()
                 && ui
-                    .add(look::button(icon::COPY, "Günlüğü kopyala"))
+                    .add(look::button(icon::COPY, t("Günlüğü kopyala", "Copy log")))
                     .clicked()
             {
                 ui.ctx().copy_text(self.log.join("\n"));
             }
         });
 
-        look::section(ui, "Günlük");
+        look::section(ui, t("Günlük", "Log"));
         look::card(ui, |ui| {
             if self.log.is_empty() {
-                look::dim(ui, "İşlem başlayınca adımlar burada görünür.");
+                look::dim(
+                    ui,
+                    t(
+                        "İşlem başlayınca adımlar burada görünür.",
+                        "The steps appear here once the process starts.",
+                    ),
+                );
                 ui.allocate_space(ui.available_size());
                 return;
             }
@@ -802,32 +996,47 @@ impl App {
         let out = Path::new(self.form.out_iso.trim()).to_path_buf();
         let modal = egui::Modal::new("confirm".into()).show(ctx, |ui| {
             ui.set_width(440.0);
-            ui.label(RichText::new("ISO oluşturulsun mu?").font(look::bold(18.0)));
-            ui.label(format!("Kaydedilecek yer: {}", out.display()));
+            ui.label(
+                RichText::new(t("ISO oluşturulsun mu?", "Build the ISO?")).font(look::bold(18.0)),
+            );
+            ui.label(tr!("Kaydedilecek yer: {}", "Save to: {}", out.display()));
             if out.exists() {
-                ui.colored_label(look::RED, "Bu dosya zaten var ve üzerine yazılacak.");
+                ui.colored_label(
+                    look::RED,
+                    t(
+                        "Bu dosya zaten var ve üzerine yazılacak.",
+                        "This file already exists and will be overwritten.",
+                    ),
+                );
             }
             for item in &self.privacy.items {
                 if item.risk == Risk::High && self.form.privacy.contains(&item.id) {
                     let how = if self.form.purge.contains(&item.id) {
-                        "kaldırılacak"
+                        t("kaldırılacak", "will be removed")
                     } else {
-                        "kapatılacak"
+                        t("kapatılacak", "will be turned off")
                     };
                     ui.colored_label(look::ORANGE, format!("{} {how}.", item.name));
                 }
             }
             look::dim(
                 ui,
-                "İşlem uzun sürebilir. Yeni ISO'yu önce sanal makinede deneyin.",
+                t(
+                    "İşlem uzun sürebilir. Yeni ISO'yu önce sanal makinede deneyin.",
+                    "This can take a while. Try the new ISO in a virtual machine first.",
+                ),
             );
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.add(look::primary(icon::PLAY, "Başlat")).clicked() {
+                if ui
+                    .add(look::primary(icon::PLAY, t("Başlat", "Start")))
+                    .clicked()
+                {
                     self.confirm_build = false;
                     self.start_build(ctx, false);
                 }
-                let cancel = egui::Button::new("Vazgeç").min_size([100.0, 36.0].into());
+                let cancel =
+                    egui::Button::new(t("Vazgeç", "Cancel")).min_size([100.0, 36.0].into());
                 if ui.add(cancel).clicked() {
                     self.confirm_build = false;
                 }
@@ -848,21 +1057,26 @@ impl App {
         ui.add_space(12.0);
         let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
         for (tab, g, name, badge) in [
-            (Tab::Source, icon::DISC, "Kaynak", String::new()),
+            (
+                Tab::Source,
+                icon::DISC,
+                t("Kaynak", "Source"),
+                String::new(),
+            ),
             (
                 Tab::Apps,
                 icon::APPS,
-                "Uygulamalar",
+                t("Uygulamalar", "Apps"),
                 count(self.form.removed.len()),
             ),
             (
                 Tab::System,
                 icon::LOCK,
-                "Sistem",
+                t("Sistem", "System"),
                 count(self.form.privacy.len()),
             ),
-            (Tab::Setup, icon::GEAR, "Kurulum", String::new()),
-            (Tab::Build, icon::PLAY, "Oluştur", String::new()),
+            (Tab::Setup, icon::GEAR, t("Kurulum", "Setup"), String::new()),
+            (Tab::Build, icon::PLAY, t("Oluştur", "Build"), String::new()),
         ] {
             if look::nav(ui, g, name, &badge, self.tab == tab) {
                 self.tab = tab;
@@ -872,14 +1086,28 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(8.0);
-                look::dim(ui, concat!("Sürüm ", env!("CARGO_PKG_VERSION")));
+                let version = env!("CARGO_PKG_VERSION");
+                look::dim(ui, &tr!("Sürüm {version}", "Version {version}"));
             });
             ui.add_enabled_ui(self.job == Job::Idle, |ui| {
                 // Alttan yukari dizilir.
-                if look::nav(ui, icon::SAVE, "Profili kaydet", "", false) {
+                let langs = [Lang::Tr, Lang::En];
+                let now = langs.iter().position(|l| *l == lang::current());
+                let width = ui.available_width() / 2.0;
+                if let Some(i) = look::segments(ui, &["Türkçe", "English"], now, width) {
+                    self.switch_language(langs[i]);
+                }
+                ui.add_space(6.0);
+                if look::nav(
+                    ui,
+                    icon::SAVE,
+                    t("Profili kaydet", "Save profile"),
+                    "",
+                    false,
+                ) {
                     self.save_profile();
                 }
-                if look::nav(ui, icon::OPEN, "Profil yükle", "", false) {
+                if look::nav(ui, icon::OPEN, t("Profil yükle", "Load profile"), "", false) {
                     self.load_profile();
                 }
             });
@@ -905,7 +1133,9 @@ impl App {
                     .max_height(130.0)
                     .show(ui, |ui| {
                         look::notice(ui, g, color, message, |ui| {
-                            close = ui.add(look::button(icon::CLOSE, "Kapat")).clicked();
+                            close = ui
+                                .add(look::button(icon::CLOSE, t("Kapat", "Close")))
+                                .clicked();
                         });
                     });
             });
@@ -933,7 +1163,14 @@ impl eframe::App for App {
         // Derleme surerken kapanirsa imaj yarim mount kalir.
         if self.job == Job::Building && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.status = Some((false, "İşlem sürüyor, bitmeden pencere kapatılamaz.".into()));
+            self.status = Some((
+                false,
+                t(
+                    "İşlem sürüyor, bitmeden pencere kapatılamaz.",
+                    "The process is still running. The window cannot be closed until it finishes.",
+                )
+                .into(),
+            ));
         }
 
         egui::SidePanel::left("tabs")
@@ -979,6 +1216,16 @@ impl eframe::App for App {
 
 // ---- Yardimcilar ----
 
+/// Kataloglar exe'nin yanindaysa onlar, degilse gomulu olanlar.
+fn load_catalogs() -> Result<(Catalog, Catalog)> {
+    let exe = std::env::current_exe()?;
+    let base = exe.parent().unwrap_or(Path::new("."));
+    Ok((
+        catalog::load_catalog("apps.json", catalog::BUILTIN_APPS, base)?,
+        catalog::load_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY, base)?,
+    ))
+}
+
 fn preset(cat: &Catalog) -> BTreeSet<String> {
     crate::resolve_ids(cat, &[], &Some("recommended".to_string()))
         .into_iter()
@@ -1002,7 +1249,8 @@ fn opt_path(s: &str) -> Option<PathBuf> {
 fn self_command() -> Result<Command> {
     let mut cmd = Command::new(std::env::current_exe()?);
     cmd.stdin(Stdio::null())
-        .creation_flags(util::CREATE_NO_WINDOW);
+        .creation_flags(util::CREATE_NO_WINDOW)
+        .args(["--lang", lang::current().code()]);
     // Alt surec katalogu calisma klasorunden okur; arayuzle ayni yere bakmali.
     if let Some(dir) = std::env::current_exe()?.parent() {
         cmd.current_dir(dir);
@@ -1018,7 +1266,10 @@ fn read_editions(iso: &str) -> Result<Vec<ImageEntry>> {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(anyhow!("{}", err.trim()));
     }
-    serde_json::from_slice(&out.stdout).context("Sürüm listesi çözülemedi")
+    serde_json::from_slice(&out.stdout).context(t(
+        "Sürüm listesi çözülemedi",
+        "Could not read the list of editions",
+    ))
 }
 
 /// Yol kutusu ve "Seç" dugmesi; dugmeyle yol secildiyse true.
@@ -1031,7 +1282,9 @@ fn path_row(
     let size = egui::vec2(ui.available_width(), 32.0);
     let layout = egui::Layout::right_to_left(egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
-        let clicked = ui.add(look::button(icon::FOLDER, "Seç")).clicked();
+        let clicked = ui
+            .add(look::button(icon::FOLDER, t("Seç", "Browse")))
+            .clicked();
         let width = ui.available_width();
         ui.add(look::input(value).hint_text(hint).desired_width(width));
         if !clicked {
@@ -1083,8 +1336,9 @@ fn blocked_notice(ui: &mut egui::Ui, cat: &Catalog) {
     if cat.blocked.is_empty() {
         return;
     }
-    let text = format!(
+    let text = tr!(
         "Sistemi bozacağı için katalogdan çıkarılanlar:\n{}",
+        "Left out of the catalog because they would break the system:\n{}",
         cat.blocked.join("\n")
     );
     look::notice(ui, icon::WARNING, look::ORANGE, &text, |_| {});
@@ -1128,8 +1382,12 @@ fn item_list(
                     (true, true) => 2,
                 };
                 let tile = item_tile(item, now == 0);
-                let Some(pick) = look::choice(ui, &tile, &["Açık", "Kapat", "Kaldır"], now)
-                else {
+                let Some(pick) = look::choice(
+                    ui,
+                    &tile,
+                    &[t("Açık", "On"), t("Kapat", "Off"), t("Kaldır", "Remove")],
+                    now,
+                ) else {
                     continue;
                 };
                 set_member(off, &item.id, pick > 0);
@@ -1146,7 +1404,10 @@ fn item_list(
     }
     if empty {
         ui.add_space(12.0);
-        look::dim(ui, "Aramaya uyan öğe yok.");
+        look::dim(
+            ui,
+            t("Aramaya uyan öğe yok.", "Nothing matches your search."),
+        );
     }
 }
 
@@ -1162,17 +1423,20 @@ fn item_tile(item: &Item, on: bool) -> look::Tile {
     let mut info = item.description.clone();
     if !item.breaks_if_removed.is_empty() {
         let lost = item.breaks_if_removed.join(", ");
-        info = format!("{info}\n\nArtık çalışmaz: {lost}.");
+        info = tr!(
+            "{info}\n\nArtık çalışmaz: {lost}.",
+            "{info}\n\nStops working: {lost}."
+        );
     }
     let mut tags = Vec::new();
     if !item.applies_to.win10 {
-        tags.push("Yalnızca Windows 11".to_string());
+        tags.push(t("Yalnızca Windows 11", "Windows 11 only").to_string());
     }
     if !item.applies_to.win11 {
-        tags.push("Yalnızca Windows 10".to_string());
+        tags.push(t("Yalnızca Windows 10", "Windows 10 only").to_string());
     }
     if matches!(item.risk, Risk::Medium | Risk::High) {
-        tags.push(format!("Risk: {}", item.risk.label_tr()));
+        tags.push(format!("Risk: {}", item.risk.label()));
     }
     look::Tile {
         tag: tags.join("  ·  "),

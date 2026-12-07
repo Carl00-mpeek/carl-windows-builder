@@ -1,0 +1,105 @@
+<img src="assets/logo.svg" width="96" alt="Carl Windows Builder logosu">
+
+# Carl Windows Builder (cwb)
+
+[English](README.md) | **Türkçe**
+
+Stok bir Windows 10/11 ISO'sundan özelleştirilmiş, önyüklenebilir bir ISO üretir. Neyin
+kalıp neyin gideceğini pencereden ya da komut satırından seçersiniz. Rust ile yazılmıştır,
+Windows'la gelen DISM araçlarını kullanır ve orijinal ISO'yu değiştirmez.
+
+![Her uygulama için bir anahtar bulunan Uygulamalar sayfası](assets/screenshot-tr.png)
+
+## İndirme
+
+Son sürüm [Releases sayfasında](https://github.com/Carl00-mpeek/carl-windows-builder/releases/latest):
+
+| Dosya | Kullanım |
+|---|---|
+| `cwb-setup-x64.exe` | Kurulum dosyası |
+| `cwb-portable-x64.exe` | Tek dosya, kurulum gerekmez |
+| `cwb-portable-x64.zip` | Kataloglar ve README'lerle birlikte taşınabilir sürüm |
+
+Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
+
+## Neler yapar
+
+- Listeden seçtiğiniz uygulamaları ve isteğe bağlı özellikleri kaldırır
+- Telemetriyi Microsoft'un belgelediği ayarlarla kapatır
+- İsterseniz Windows Update, Defender ve OneDrive'ı kapatır ya da kaldırır, Edge'i
+  kaldırır. Önerilen seçim bunların hiçbirine dokunmaz
+- İsterseniz ISO'ya uygun son toplu güncellemeyi Microsoft'tan indirip ekler
+- Bir klasördeki kendi `.msu` / `.cab` güncellemelerinizi ekler
+- CarlUI'ı ekler ve ilk açılışta kurar
+- `autounattend.xml` yazar: sürüm, dil, yerel hesap, isteğe bağlı olarak Windows 11
+  donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
+- İmajı temizler ve yeniden sıkıştırır
+- Deneme: yeni ISO üretmeden neyin değişeceğini raporlar
+
+Katalogdaki her öğeyi `src/guard.rs` denetler. Windows'u bozduğu bilinen işlemler listeden
+çıkarılır; `catalogs/` klasörüne kendi eklediğiniz kataloglar da denetlenir.
+
+## Gerekenler
+
+- Windows 10/11 x64 ve yönetici izni
+- 30-40 GB boş alan; OneDrive gibi eşitlenen bir klasörde olmamalı
+- Önerilen: Windows ADK'nin "Deployment Tools" bölümü. Olmazsa yeni ISO yalnızca
+  UEFI ile açılır
+
+## Kullanım
+
+1. `cwb.exe` dosyasını açın, istendiğinde yönetici izni verin.
+2. **Kaynak** sayfasında ISO'yu seçin, **ISO'yu oku**'ya basın ve sürümü seçin.
+3. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
+4. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın.
+
+Dil (Türkçe / English) sol alttan değişir.
+
+Komut satırında:
+
+```powershell
+cwb editions --iso C:\ISO\Win11.iso
+cwb apps
+cwb telemetry
+cwb sample-config --out build.json
+cwb build --config build.json --dry-run
+cwb build --config build.json
+cwb cleanup
+```
+
+`cwb cleanup`, yarım kalan bir işlemden kalan bağlamaları temizler. Çıktı dilini
+`--lang tr` ya da `--lang en` ile seçebilirsiniz.
+
+## Yapılandırma
+
+`cwb sample-config`, düzenleyebileceğiniz bir `build.json` yazar:
+
+| Alan | Anlamı |
+|---|---|
+| `iso_in`, `out_iso` | Kaynak ISO ve yeni ISO |
+| `work_dir` | Büyük geçici dosyaların klasörü |
+| `edition_index` | İşlenecek sürüm, bkz. `cwb editions` |
+| `keep_single_edition` | Yalnızca o sürümü bırakır, ISO küçülür |
+| `apps_preset`, `remove_apps` | `"recommended"` ve/veya `cwb apps` listesinden tek tek id'ler |
+| `telemetry_preset`, `telemetry` | Aynısı, `cwb telemetry` listesi için |
+| `purge` | Kapatmak yerine kaldırılacak öğeler, örn. `"sys.defender"` |
+| `latest_update` | Son toplu güncellemeyi indirip ekler |
+| `updates_dir` | Kendi `.msu` / `.cab` dosyalarınızın klasörü |
+| `carlui_setup` | `CarlUI-Setup.exe` yolu |
+| `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
+| `unattend` | `autounattend.xml` seçenekleri |
+
+## Sınırlamalar
+
+- Gerçek bir ISO ile baştan sona oluşturma henüz doğrulanmadı. Yeni ISO'yu mutlaka önce
+  sanal makinede deneyin.
+- Güncelleme seçeneği aynı Windows sürümünde kalır; 10'u 11'e, 23H2'yi 24H2'ye çevirmez.
+  Windows 10, ESU aboneliği istemeyen son güncellemesi olan KB5066791'de durur.
+- Windows 11 24H2 ve sonrasını güncellemek için güncel bir DISM gerekir (Windows'un
+  kendisinden ya da Windows ADK'den).
+
+## Kaynaktan derleme
+
+```powershell
+cargo build --release
+```

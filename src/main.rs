@@ -15,6 +15,8 @@ mod guard;
 mod gui;
 mod image;
 mod iso;
+mod lang;
+mod latest;
 mod look;
 mod plan;
 mod registry;
@@ -22,6 +24,7 @@ mod updates;
 mod util;
 mod winver;
 
+use crate::lang::t;
 use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
@@ -37,6 +40,9 @@ pub fn now_string() -> String {
     about = "Carl Windows Builder - Windows ISO ozellestirici"
 )]
 struct Cli {
+    /// Cikti dili / output language.
+    #[arg(long, global = true, value_enum)]
+    lang: Option<lang::Lang>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -90,8 +96,9 @@ enum Cmd {
 }
 
 fn main() {
+    lang::init();
     if let Err(e) = real_main() {
-        util::warn(&format!("HATA: {e:#}"));
+        util::warn(&tr!("HATA: {e:#}", "ERROR: {e:#}"));
         std::process::exit(1);
     }
 }
@@ -101,7 +108,11 @@ fn real_main() -> Result<()> {
     if std::env::args_os().len() <= 1 {
         return gui::run(None);
     }
-    execute(Cli::parse().cmd)
+    let cli = Cli::parse();
+    if let Some(l) = cli.lang {
+        lang::set(l);
+    }
+    execute(cli.cmd)
 }
 
 fn execute(cmd: Cmd) -> Result<()> {
@@ -113,13 +124,17 @@ fn execute(cmd: Cmd) -> Result<()> {
         Cmd::Telemetry => cmd_print_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY),
         Cmd::SampleConfig { out } => {
             config::BuildConfig::write_sample(&out)?;
-            util::ok(&format!("Ornek yapilandirma yazildi: {}", out.display()));
+            util::ok(&tr!(
+                "Ornek yapilandirma yazildi: {}",
+                "Sample configuration written: {}",
+                out.display()
+            ));
             Ok(())
         }
         Cmd::Build { config, dry_run } => run_build(&config, dry_run),
         Cmd::Cleanup => {
             dism::cleanup_mountpoints()?;
-            util::ok("Mount noktalari temizlendi.");
+            util::ok(t("Mount noktalari temizlendi.", "Mount points cleaned up."));
             Ok(())
         }
     }
@@ -144,7 +159,10 @@ fn resolve_wim(iso: Option<PathBuf>, wim: Option<PathBuf>) -> Result<(PathBuf, O
         };
         return Ok((w, Some(iso)));
     }
-    Err(anyhow!("--iso veya --wim belirtilmeli"))
+    Err(anyhow!(tr!(
+        "--iso veya --wim belirtilmeli",
+        "Specify --iso or --wim"
+    )))
 }
 
 fn cmd_editions(iso: Option<PathBuf>, wim: Option<PathBuf>, json: bool) -> Result<()> {
@@ -158,7 +176,7 @@ fn cmd_editions(iso: Option<PathBuf>, wim: Option<PathBuf>, json: bool) -> Resul
         println!("{}", serde_json::to_string(&editions)?);
         return Ok(());
     }
-    println!("Index  Ad");
+    println!("{}", tr!("Index  Ad", "Index  Name"));
     println!("-----  --");
     for e in editions {
         println!(
@@ -177,17 +195,42 @@ fn cmd_inspect(iso: Option<PathBuf>, wim: Option<PathBuf>, index: u32) -> Result
         let _ = image::dismount_iso(&iso);
     }
     let d = res?;
-    println!("Ad            : {}", d.name.unwrap_or_default());
-    println!("Surum         : {}", d.version.unwrap_or_default());
+    println!(
+        "{}",
+        tr!(
+            "Ad            : {}",
+            "Name          : {}",
+            d.name.unwrap_or_default()
+        )
+    );
+    println!(
+        "{}",
+        tr!(
+            "Surum         : {}",
+            "Version       : {}",
+            d.version.unwrap_or_default()
+        )
+    );
     println!("Build         : {}", jval(&d.build));
     println!("SpBuild (UBR) : {}", jval(&d.sp_build));
     println!("EditionId     : {}", d.edition_id.unwrap_or_default());
     println!(
-        "Tur           : {}",
-        d.installation_type.unwrap_or_default()
+        "{}",
+        tr!(
+            "Tur           : {}",
+            "Type          : {}",
+            d.installation_type.unwrap_or_default()
+        )
     );
-    println!("Urun          : {}", d.product_name.unwrap_or_default());
-    println!("\nNot: DisplayVersion ve kesin UBR icin imaj mount edilip offline registry okunur ('build' sirasinda yapilir).");
+    println!(
+        "{}",
+        tr!(
+            "Urun          : {}",
+            "Product       : {}",
+            d.product_name.unwrap_or_default()
+        )
+    );
+    println!("{}", tr!("\nNot: DisplayVersion ve kesin UBR icin imaj mount edilip offline registry okunur ('build' sirasinda yapilir).", "\nNote: DisplayVersion and the exact UBR are read from the mounted image's registry (done during 'build')."));
     Ok(())
 }
 
@@ -202,21 +245,47 @@ fn jval(v: &Option<serde_json::Value>) -> String {
 
 fn cmd_print_catalog(name: &str, builtin: &str) -> Result<()> {
     let cat = catalog::load_catalog(name, builtin, &base_dir())?;
-    println!("{} ({} oge)\n", cat.title, cat.items.len());
-    println!("{:<26} {:<8} {:<4} ad", "id", "risk", "var");
+    println!(
+        "{}",
+        tr!(
+            "{} ({} oge)\n",
+            "{} ({} items)\n",
+            cat.title,
+            cat.items.len()
+        )
+    );
+    println!(
+        "{}",
+        tr!(
+            "{:<26} {:<8} {:<4} ad",
+            "{:<26} {:<8} {:<4} name",
+            "id",
+            "risk",
+            "var"
+        )
+    );
     for it in &cat.items {
         println!(
             "{:<26} {:<8} {:<4} {}",
             it.id,
-            it.risk.label_tr(),
+            it.risk.label(),
             if it.default_selected { "[x]" } else { "[ ]" },
             it.name
         );
     }
     if !cat.presets.is_empty() {
-        println!("\nOn ayarlar:");
+        println!("{}", tr!("\nOn ayarlar:", "\nPresets:"));
         for p in &cat.presets {
-            println!("  {} ({}): {} oge", p.id, p.name, p.select.len());
+            println!(
+                "{}",
+                tr!(
+                    "  {} ({}): {} oge",
+                    "  {} ({}): {} items",
+                    p.id,
+                    p.name,
+                    p.select.len()
+                )
+            );
         }
     }
     Ok(())
@@ -245,30 +314,40 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     let cfg = config::BuildConfig::from_file(config_path)?;
 
     // --- On kontroller ---
-    util::step("On kontroller");
+    util::step(t("On kontroller", "Initial checks"));
     if !util::is_elevated() {
-        return Err(anyhow!(
-            "Bu islem yonetici (Administrator) haklari gerektirir. cwb'yi yukseltilmis bir konsoldan calistirin."
-        ));
+        return Err(anyhow!(tr!("Bu islem yonetici (Administrator) haklari gerektirir. cwb'yi yukseltilmis bir konsoldan calistirin.", "This requires administrator rights. Run cwb from an elevated console."
+        )));
     }
     if !cfg.iso_in.exists() {
-        return Err(anyhow!("Girdi ISO bulunamadi: {}", cfg.iso_in.display()));
+        return Err(anyhow!(tr!(
+            "Girdi ISO bulunamadi: {}",
+            "Source ISO not found: {}",
+            cfg.iso_in.display()
+        )));
     }
     if let (Ok(a), Ok(b)) = (cfg.iso_in.canonicalize(), cfg.out_iso.canonicalize()) {
         if a == b {
-            return Err(anyhow!(
+            return Err(anyhow!(tr!(
                 "Cikti ISO, orijinal ISO ile ayni dosya olamaz: {}",
+                "The new ISO cannot be the same file as the original: {}",
                 cfg.out_iso.display()
-            ));
+            )));
         }
     }
     if dism::using_adk_dism() {
-        util::ok("ADK DISM bulundu (surum uyumu icin iyi).");
+        util::ok(t(
+            "ADK DISM bulundu (surum uyumu icin iyi).",
+            "ADK DISM found (good for version compatibility).",
+        ));
     } else {
-        util::warn("ADK DISM bulunamadi; sistem DISM'i kullanilacak. Win11 24H2+ imajlarda sorun cikarsa ADK Deployment Tools kurun.");
+        util::warn(t("ADK DISM bulunamadi; sistem DISM'i kullanilacak. Win11 24H2+ imajlarda sorun cikarsa ADK Deployment Tools kurun.", "ADK DISM not found; using the system DISM. If Win11 24H2+ images cause trouble, install ADK Deployment Tools."));
     }
     if iso::find_oscdimg().is_none() {
-        util::warn("oscdimg (ADK) yok; ISO uretimi IMAPI2 (yalnizca UEFI) ile denenecek.");
+        util::warn(t(
+            "oscdimg (ADK) yok; ISO uretimi IMAPI2 (yalnizca UEFI) ile denenecek.",
+            "oscdimg (ADK) not found; the ISO will be built with IMAPI2 (UEFI only).",
+        ));
     }
 
     let base = base_dir();
@@ -282,8 +361,9 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
         }
     }
     for why in apps_cat.blocked.iter().chain(&tel_cat.blocked) {
-        util::warn(&format!(
-            "Sistemi bozacagi icin katalogdan cikarildi: {why}"
+        util::warn(&tr!(
+            "Sistemi bozacagi icin katalogdan cikarildi: {why}",
+            "Left out of the catalog because it would break the system: {why}"
         ));
     }
 
@@ -291,12 +371,19 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     let work = image::WorkDirs::create(&cfg.work_dir)?;
 
     // --- ISO mount + cikar ---
-    util::step("ISO mount ediliyor ve icerik calisma klasorune kopyalaniyor");
+    util::step(t(
+        "ISO mount ediliyor ve icerik calisma klasorune kopyalaniyor",
+        "Mounting the ISO and copying its contents to the working folder",
+    ));
     let drive = image::mount_iso(&cfg.iso_in)?;
     let extract_res = image::extract_iso(&drive, &work.iso_extract);
     let _ = image::dismount_iso(&cfg.iso_in);
     extract_res?;
-    util::ok(&format!("ISO icerigi: {}", work.iso_extract.display()));
+    util::ok(&tr!(
+        "ISO icerigi: {}",
+        "ISO contents: {}",
+        work.iso_extract.display()
+    ));
 
     // --- install.wim hazirla ---
     let sources = work.sources();
@@ -304,14 +391,20 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
         image::prepare_install_wim(&sources, cfg.edition_index, &work.scratch)?;
 
     if cfg.keep_single_edition && mount_index != 1 {
-        util::step("Tek edition birakiliyor (digerleri cikariliyor)");
+        util::step(t(
+            "Tek edition birakiliyor (digerleri cikariliyor)",
+            "Keeping a single edition (dropping the others)",
+        ));
         image::keep_single_edition(&wim, mount_index, &work.scratch)?;
         mount_index = 1;
         wim = sources.join("install.wim");
     }
 
     // --- WIM mount ---
-    util::step(&format!("WIM mount ediliyor (index {mount_index})"));
+    util::step(&tr!(
+        "WIM mount ediliyor (index {mount_index})",
+        "Mounting the WIM (index {mount_index})"
+    ));
     dism::mount(&wim, mount_index, &work.mnt, &work.scratch)?;
 
     // Bu noktadan sonra hata olursa mount'u discard etmeye calis.
@@ -328,7 +421,10 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     );
 
     if let Err(e) = &result {
-        util::warn(&format!("Hata olustu, mount discard ediliyor: {e:#}"));
+        util::warn(&tr!(
+            "Hata olustu, mount discard ediliyor: {e:#}",
+            "An error occurred, discarding the mount: {e:#}"
+        ));
         let _ = dism::unmount(&work.mnt, false);
         return result.map(|_| ());
     }
@@ -350,53 +446,72 @@ fn build_inner(
     // --- Surum tespiti ---
     let version_summary;
     let (is_win11, build);
+    let version;
     {
         let mut hives = registry::OfflineHives::new(&work.mnt);
         let ver = winver::detect(&mut hives)?;
         version_summary = ver.summary();
         is_win11 = ver.is_win11();
         build = ver.current_build;
-        util::ok(&format!("Imaj: {}", version_summary));
+        util::ok(&tr!("Imaj: {}", "Image: {}", version_summary));
         let verdict = winver::check_outdated(&ver);
         util::info(&verdict.message);
-        if verdict.outdated && cfg.updates_dir.is_none() {
-            util::warn("Imaj guncel degil ve guncelleme klasoru verilmemis. Temizlemeden ONCE guncelleme entegre etmeniz onerilir.");
+        if verdict.outdated && cfg.updates_dir.is_none() && !cfg.latest_update {
+            util::warn(t("Imaj guncel degil ve guncelleme klasoru verilmemis. Temizlemeden ONCE guncelleme entegre etmeniz onerilir.", "The image is out of date and no updates folder was given. Adding updates BEFORE cleanup is recommended."));
         }
+        version = ver;
         // hive'lar burada drop olup unload edilir (guncelleme adimindan once).
     }
 
     let mut report = plan::Report::new(version_summary.clone(), dry_run);
 
     // --- Guncelleme entegrasyonu (SOKUMDEN ONCE) ---
+    if cfg.latest_update {
+        add_latest_update(&version, work, dry_run, &mut report)?;
+    }
     if let Some(updir) = &cfg.updates_dir {
-        util::step("Guncelleme entegrasyonu (sokumden once)");
+        util::step(t(
+            "Guncelleme entegrasyonu (sokumden once)",
+            "Adding updates (before removals)",
+        ));
         if dry_run {
-            util::info(&format!(
+            util::info(&tr!(
                 "[dry-run] {} klasorundeki paketler eklenecekti.",
+                "[dry-run] Packages in {} would be added.",
                 updir.display()
             ));
             report.add(
                 "updates",
-                "Guncelleme entegrasyonu",
+                t("Guncelleme entegrasyonu", "Adding updates"),
                 plan::Status::Planned,
                 &updir.display().to_string(),
             );
         } else {
             let n = updates::integrate_dir(&work.mnt, updir, &work.scratch)?;
-            util::ok(&format!("{n} guncelleme paketi eklendi."));
+            util::ok(&tr!(
+                "{n} guncelleme paketi eklendi.",
+                "Update packages added: {n}."
+            ));
             report.add(
                 "updates",
-                "Guncelleme entegrasyonu",
+                t("Guncelleme entegrasyonu", "Adding updates"),
                 plan::Status::Done,
-                &format!("{n} paket"),
+                &tr!("{n} paket", "{n} package(s)"),
             );
         }
     }
 
     // --- Provisioned AppX listesi ---
-    util::step("Imajdaki provisioned AppX paketleri okunuyor");
+    util::step(t(
+        "Imajdaki provisioned AppX paketleri okunuyor",
+        "Reading the provisioned AppX packages in the image",
+    ));
     let appx = dism::get_provisioned_appx(&work.mnt)?;
-    util::info(&format!("{} provisioned paket bulundu.", appx.len()));
+    util::info(&tr!(
+        "{} provisioned paket bulundu.",
+        "Provisioned packages found: {}.",
+        appx.len()
+    ));
 
     // --- Soküm + registry tweak uygula ---
     {
@@ -404,7 +519,7 @@ fn build_inner(
         hives.load_all()?;
         let mut applier = apply::Applier::new(&work.mnt, &mut hives, appx, dry_run);
 
-        util::step("Uygulama/ozellik kaldirma");
+        util::step(t("Uygulama/ozellik kaldirma", "Removing apps and features"));
         apply_selected(
             &mut applier,
             apps_cat,
@@ -415,7 +530,10 @@ fn build_inner(
             &mut report,
         );
 
-        util::step("Telemetri / gizlilik ayarlari");
+        util::step(t(
+            "Telemetri / gizlilik ayarlari",
+            "Telemetry / privacy settings",
+        ));
         apply_selected(
             &mut applier,
             tel_cat,
@@ -431,37 +549,55 @@ fn build_inner(
 
         // --- CarlUI stage (mount hala acikken) ---
         if let Some(setup) = &cfg.carlui_setup {
-            util::step("CarlUI kurucusu imaja ekleniyor");
+            util::step(t(
+                "CarlUI kurucusu imaja ekleniyor",
+                "Adding the CarlUI installer to the image",
+            ));
             if !setup.exists() {
-                util::warn(&format!("CarlUI kurucusu bulunamadi: {}", setup.display()));
+                util::warn(&tr!(
+                    "CarlUI kurucusu bulunamadi: {}",
+                    "CarlUI installer not found: {}",
+                    setup.display()
+                ));
                 report.add(
                     "carlui",
-                    "CarlUI ekleme",
+                    t("CarlUI ekleme", "Adding CarlUI"),
                     plan::Status::Failed,
-                    "kurucu yok",
+                    t("kurucu yok", "installer missing"),
                 );
             } else if dry_run {
                 report.add(
                     "carlui",
-                    "CarlUI ekleme",
+                    t("CarlUI ekleme", "Adding CarlUI"),
                     plan::Status::Planned,
                     &setup.display().to_string(),
                 );
             } else {
                 carlui::stage_carlui(&work.mnt, setup)?;
                 util::ok("CarlUI-Setup.exe -> Windows\\Setup\\Files");
-                report.add("carlui", "CarlUI ekleme", plan::Status::Done, "");
+                report.add(
+                    "carlui",
+                    t("CarlUI ekleme", "Adding CarlUI"),
+                    plan::Status::Done,
+                    "",
+                );
             }
         }
 
         // --- Hive'lari unload et (unmount'tan ONCE) ---
-        util::step("Registry hive'lari unload ediliyor");
+        util::step(t(
+            "Registry hive'lari unload ediliyor",
+            "Unloading the registry hives",
+        ));
         hives.unload_all()?;
     }
 
     // --- Temizlik (ResetBase) ---
     if cfg.cleanup_resetbase {
-        util::step("WinSxS temizligi + ResetBase");
+        util::step(t(
+            "WinSxS temizligi + ResetBase",
+            "WinSxS cleanup + ResetBase",
+        ));
         if dry_run {
             report.add(
                 "cleanup",
@@ -478,7 +614,10 @@ fn build_inner(
                     "",
                 ),
                 Err(e) => {
-                    util::warn(&format!("Temizlik basarisiz (atlandi): {e}"));
+                    util::warn(&tr!(
+                        "Temizlik basarisiz (atlandi): {e}",
+                        "Cleanup failed (skipped): {e}"
+                    ));
                     report.add(
                         "cleanup",
                         "StartComponentCleanup /ResetBase",
@@ -492,21 +631,30 @@ fn build_inner(
 
     // --- Unmount ---
     util::step(if dry_run {
-        "Mount discard ediliyor (dry-run)"
+        t(
+            "Mount discard ediliyor (dry-run)",
+            "Discarding the mount (dry-run)",
+        )
     } else {
-        "Mount commit ediliyor"
+        t("Mount commit ediliyor", "Committing the mount")
     });
     dism::unmount(&work.mnt, !dry_run)?;
 
     if dry_run {
         finish_report(&mut report, &work.out);
-        util::ok("Dry-run tamamlandi. Hicbir ISO uretilmedi.");
+        util::ok(t(
+            "Dry-run tamamlandi. Hicbir ISO uretilmedi.",
+            "Dry run finished. No ISO was created.",
+        ));
         return Ok(());
     }
 
     // --- Yeniden sikistirma ---
     if let Some(compress) = &cfg.recompress {
-        util::step(&format!("install.wim yeniden sikistiriliyor ({compress})"));
+        util::step(&tr!(
+            "install.wim yeniden sikistiriliyor ({compress})",
+            "Recompressing install.wim ({compress})"
+        ));
         // keep_single_edition sonrasi index 1; degilse mount_index.
         let _ = mount_index;
         image::recompress(wim, &work.scratch, compress)?;
@@ -514,7 +662,10 @@ fn build_inner(
 
     // --- autounattend.xml ---
     if cfg.unattend.enabled {
-        util::step("autounattend.xml uretiliyor");
+        util::step(t(
+            "autounattend.xml uretiliyor",
+            "Generating autounattend.xml",
+        ));
         let opts = carlui::AutounattendOptions {
             image_index: 1,
             install_carlui: cfg.carlui_setup.is_some(),
@@ -530,15 +681,82 @@ fn build_inner(
         };
         let xml = carlui::generate_autounattend(&opts);
         carlui::write_autounattend(&work.iso_extract, &xml)?;
-        util::ok("autounattend.xml ISO kokune yazildi.");
+        util::ok(t(
+            "autounattend.xml ISO kokune yazildi.",
+            "autounattend.xml written to the ISO root.",
+        ));
     }
 
     // --- ISO uret ---
-    util::step("Onyuklenebilir ISO olusturuluyor");
+    util::step(t(
+        "Onyuklenebilir ISO olusturuluyor",
+        "Creating the bootable ISO",
+    ));
     iso::build_iso(&work.iso_extract, &cfg.out_iso, &cfg.label, &work.scratch)?;
-    util::ok(&format!("ISO hazir: {}", cfg.out_iso.display()));
+    util::ok(&tr!(
+        "ISO hazir: {}",
+        "ISO ready: {}",
+        cfg.out_iso.display()
+    ));
 
     finish_report(&mut report, &work.out);
+    Ok(())
+}
+
+/// Son toplu guncellemeyi bulur, indirir ve mount edilmis imaja ekler.
+fn add_latest_update(
+    before: &winver::WinVersion,
+    work: &image::WorkDirs,
+    dry_run: bool,
+    report: &mut plan::Report,
+) -> Result<()> {
+    let title = t("Son surume guncelleme", "Updating to the latest build");
+    util::step(t(
+        "Son guncelleme Microsoft Update Catalog'da araniyor",
+        "Looking up the latest update in the Microsoft Update Catalog",
+    ));
+    let Some(latest) = latest::find(before, &work.mnt)? else {
+        util::ok(t(
+            "Imaj zaten guncel, eklenecek guncelleme yok.",
+            "The image is already up to date, nothing to add.",
+        ));
+        report.add(
+            "latest-update",
+            title,
+            plan::Status::Skipped,
+            t("zaten guncel", "already up to date"),
+        );
+        return Ok(());
+    };
+    util::ok(&format!("{} ({} MB)", latest.title, latest.size_mb()));
+    if dry_run {
+        util::info(t(
+            "[dry-run] Bu guncelleme indirilip eklenecekti.",
+            "[dry-run] This update would be downloaded and added.",
+        ));
+        report.add("latest-update", title, plan::Status::Planned, &latest.title);
+        return Ok(());
+    }
+
+    latest::integrate(
+        &latest,
+        &work.mnt,
+        &work.root.join("updates"),
+        &work.scratch,
+    )?;
+    let after = winver::detect(&mut registry::OfflineHives::new(&work.mnt))?;
+    let change = format!("{} -> {}", before.build_ubr(), after.build_ubr());
+    if (after.current_build, after.ubr) <= (before.current_build, before.ubr) {
+        return Err(anyhow!(tr!(
+            "Guncelleme eklendi ama imajin surumu yukselmedi ({change}).",
+            "The update was added but the image build did not go up ({change})."
+        )));
+    }
+    util::ok(&tr!(
+        "Imaj guncellendi: {change}",
+        "Image updated: {change}"
+    ));
+    report.add("latest-update", title, plan::Status::Done, &change);
     Ok(())
 }
 
@@ -554,25 +772,41 @@ fn apply_selected(
     for id in ids {
         match cat.find(id) {
             None => {
-                util::warn(&format!("Katalogda yok, atlandi: {id}"));
-                report.add(id, "(bilinmeyen)", plan::Status::Skipped, "katalogda yok");
+                util::warn(&tr!(
+                    "Katalogda yok, atlandi: {id}",
+                    "Not in the catalog, skipped: {id}"
+                ));
+                report.add(
+                    id,
+                    t("(bilinmeyen)", "(unknown)"),
+                    plan::Status::Skipped,
+                    t("katalogda yok", "not in the catalog"),
+                );
             }
             Some(item) => {
                 if item.risk == catalog::Risk::Never {
-                    report.add(id, &item.name, plan::Status::Skipped, "KILITLI (never)");
-                    continue;
-                }
-                if !item.applies_to.matches(is_win11, build) {
-                    util::info(&format!("Uygulanmiyor (surum/build): {id}"));
                     report.add(
                         id,
                         &item.name,
                         plan::Status::Skipped,
-                        "bu surume uygulanmaz",
+                        t("KILITLI (never)", "LOCKED (never)"),
                     );
                     continue;
                 }
-                util::info(&format!("  - {} ({})", item.name, item.risk.label_tr()));
+                if !item.applies_to.matches(is_win11, build) {
+                    util::info(&tr!(
+                        "Uygulanmiyor (surum/build): {id}",
+                        "Does not apply (version/build): {id}"
+                    ));
+                    report.add(
+                        id,
+                        &item.name,
+                        plan::Status::Skipped,
+                        t("bu surume uygulanmaz", "does not apply to this version"),
+                    );
+                    continue;
+                }
+                util::info(&format!("  - {} ({})", item.name, item.risk.label()));
                 applier.apply_item(item, purge.contains(id), report);
             }
         }
@@ -582,15 +816,29 @@ fn apply_selected(
 fn finish_report(report: &mut plan::Report, out_dir: &Path) {
     let path = out_dir.join("plan.json");
     if let Err(e) = report.save(&path) {
-        util::warn(&format!("Plan kaydedilemedi: {e}"));
+        util::warn(&tr!(
+            "Plan kaydedilemedi: {e}",
+            "Could not save the plan: {e}"
+        ));
     } else {
-        util::ok(&format!("Plan/rapor: {}", path.display()));
+        util::ok(&tr!("Plan/rapor: {}", "Plan/report: {}", path.display()));
     }
     for s in &report.steps {
         if s.status == plan::Status::Failed {
-            util::warn(&format!("Basarisiz: {} - {}", s.description, s.detail));
+            util::warn(&tr!(
+                "Basarisiz: {} - {}",
+                "Failed: {} - {}",
+                s.description,
+                s.detail
+            ));
         }
     }
     let (done, failed, skipped, planned) = report.counts();
-    println!("\nOzet: {done} yapildi, {failed} hata, {skipped} atlandi, {planned} planlandi.");
+    println!(
+        "{}",
+        tr!(
+            "\nOzet: {done} yapildi, {failed} hata, {skipped} atlandi, {planned} planlandi.",
+            "\nSummary: {done} done, {failed} failed, {skipped} skipped, {planned} planned."
+        )
+    );
 }

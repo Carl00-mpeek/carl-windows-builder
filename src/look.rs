@@ -2,6 +2,8 @@
 //! kenarli kartlar, sagda duran anahtarlar, Segoe yazi tipi ve simgeleri).
 //! Olculer ve renkler CarlUI'nin `carlui-ui/paint.rs` dosyasindaki degerlerdir.
 
+use crate::lang::t;
+use crate::tr;
 use eframe::egui::{
     self, pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontData, FontDefinitions,
     FontFamily, FontId, Galley, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextFormat,
@@ -280,7 +282,7 @@ pub fn search(ui: &mut Ui, value: &mut String) {
             top: 7,
             bottom: 7,
         })
-        .hint_text("Ara")
+        .hint_text(t("Ara", "Search"))
         .desired_width(ui.available_width().min(220.0) - 42.0);
     // Donen alan ic boslugu saymaz; simge o boslugun ortasina gelir.
     let rect = ui.add(edit).rect;
@@ -404,7 +406,7 @@ fn info_at(ui: &Ui, center: Pos2, name: &str, text: &str) {
     let rect = Rect::from_center_size(center, vec2(22.0, 22.0));
     let id = ui.id().with(("info", name));
     let response = ui.interact(rect, id, Sense::click());
-    let label = format!("{name}: açıklama");
+    let label = tr!("{name}: açıklama", "{name}: description");
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
 
     let ctx = ui.ctx();

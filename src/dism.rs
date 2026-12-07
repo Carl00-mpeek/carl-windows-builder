@@ -10,6 +10,8 @@
 //! DISM surum uyumu: host DISM'i imajdan eski olabilir. ADK "Deployment Tools"
 //! DISM'i varsa oncelikli kullanilir (bkz. `dism_exe`).
 
+use crate::lang::t;
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -89,15 +91,20 @@ fn json_array<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<Vec<T>> {
     if raw.is_empty() {
         return Ok(Vec::new());
     }
-    let val: serde_json::Value =
-        serde_json::from_str(raw).context("DISM JSON ciktisi okunamadi")?;
+    let val: serde_json::Value = serde_json::from_str(raw).context(t(
+        "DISM JSON ciktisi okunamadi",
+        "Could not read the DISM JSON output",
+    ))?;
     let items = match val {
         serde_json::Value::Array(a) => a,
         other => vec![other],
     };
     let mut out = Vec::with_capacity(items.len());
     for it in items {
-        out.push(serde_json::from_value(it).context("DISM JSON ogesi cozulemedi")?);
+        out.push(serde_json::from_value(it).context(t(
+            "DISM JSON ogesi cozulemedi",
+            "Could not parse a DISM JSON item",
+        ))?);
     }
     Ok(out)
 }
@@ -119,7 +126,10 @@ pub fn get_image_detail(wim: &Path, index: u32) -> Result<ImageDetail> {
         index
     );
     let raw = util::powershell(&script)?;
-    serde_json::from_str(raw.trim()).context("Imaj ayrinti JSON'u cozulemedi")
+    serde_json::from_str(raw.trim()).context(t(
+        "Imaj ayrinti JSON'u cozulemedi",
+        "Could not parse the image details JSON",
+    ))
 }
 
 /// Mount edilmis imajdaki provisioned AppX paketlerini listeler.
@@ -157,9 +167,10 @@ fn run_dism(args: &[String]) -> Result<()> {
     util::info(&format!("dism {}", argref.join(" ")));
     let code = util::run_streaming(&dism, &argref)?;
     if code != 0 {
-        return Err(anyhow!(
-            "DISM islemi 0x{code:08X} ({code}) kodu ile basarisiz"
-        ));
+        return Err(anyhow!(tr!(
+            "DISM islemi 0x{code:08X} ({code}) kodu ile basarisiz",
+            "DISM failed with code 0x{code:08X} ({code})"
+        )));
     }
     Ok(())
 }

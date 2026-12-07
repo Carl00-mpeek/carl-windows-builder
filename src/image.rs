@@ -1,6 +1,8 @@
 //! ISO mount/cikarma, calisma kopyasi ve install.wim hazirligi.
 
 use crate::dism;
+use crate::lang::t;
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Context, Result};
 use std::path::{Path, PathBuf};
@@ -43,7 +45,10 @@ pub fn mount_iso(iso: &Path) -> Result<String> {
     let letter = util::powershell(&script)?;
     let letter = letter.trim();
     if letter.is_empty() {
-        return Err(anyhow!("ISO mount edildi ama surucu harfi okunamadi"));
+        return Err(anyhow!(tr!(
+            "ISO mount edildi ama surucu harfi okunamadi",
+            "The ISO was mounted but its drive letter could not be read"
+        )));
     }
     Ok(format!("{letter}:"))
 }
@@ -71,8 +76,13 @@ pub fn extract_iso(drive: &str, dest: &Path) -> Result<()> {
         let p = dest.join(stale);
         if p.exists() {
             let _ = util::capture("attrib", &["-r", &p.to_string_lossy()]);
-            std::fs::remove_file(&p)
-                .with_context(|| format!("Eski dosya silinemedi: {}", p.display()))?;
+            std::fs::remove_file(&p).with_context(|| {
+                tr!(
+                    "Eski dosya silinemedi: {}",
+                    "Could not delete the old file: {}",
+                    p.display()
+                )
+            })?;
         }
     }
     let src = format!("{drive}\\");
@@ -94,7 +104,10 @@ pub fn extract_iso(drive: &str, dest: &Path) -> Result<()> {
     )?;
     let code = out.status.code().unwrap_or(16);
     if code >= 8 {
-        return Err(anyhow!("robocopy ISO kopyalama hatasi (kod {code})"));
+        return Err(anyhow!(tr!(
+            "robocopy ISO kopyalama hatasi (kod {code})",
+            "robocopy failed to copy the ISO (code {code})"
+        )));
     }
     // Salt-okunuru kaldir.
     let _ = util::capture(
@@ -113,7 +126,10 @@ pub fn prepare_install_wim(sources: &Path, index: u32, scratch: &Path) -> Result
         return Ok((wim, index));
     }
     if esd.exists() {
-        util::step("install.esd bulundu; secili edition WIM'e cevriliyor...");
+        util::step(t(
+            "install.esd bulundu; secili edition WIM'e cevriliyor...",
+            "Found install.esd; converting the chosen edition to WIM...",
+        ));
         let new_wim = sources.join("install.wim");
         dism::esd_to_wim(&esd, index, &new_wim)?;
         // ESD'yi kaldir; artik WIM kullanilacak (tek index -> index 1).
@@ -121,10 +137,11 @@ pub fn prepare_install_wim(sources: &Path, index: u32, scratch: &Path) -> Result
         let _ = scratch; // ayni imzayi koru
         return Ok((new_wim, 1));
     }
-    Err(anyhow!(
+    Err(anyhow!(tr!(
         "sources klasorunde install.wim veya install.esd bulunamadi: {}",
+        "No install.wim or install.esd in the sources folder: {}",
         sources.display()
-    ))
+    )))
 }
 
 /// Tek edition birakmak icin: secili index'i yeni wim'e export edip orijinalin yerine koyar.
@@ -134,7 +151,12 @@ pub fn keep_single_edition(wim: &Path, index: u32, scratch: &Path) -> Result<()>
         let _ = std::fs::remove_file(&tmp);
     }
     dism::export_image(wim, index, &tmp, "max")?;
-    std::fs::rename(&tmp, wim).with_context(|| "Tek-edition WIM yerine konamadi")?;
+    std::fs::rename(&tmp, wim).with_context(|| {
+        t(
+            "Tek-edition WIM yerine konamadi",
+            "Could not replace the WIM with the single-edition one",
+        )
+    })?;
     Ok(())
 }
 
@@ -146,6 +168,11 @@ pub fn recompress(wim: &Path, scratch: &Path, compress: &str) -> Result<()> {
     }
     // Tek index varsayimi (keep_single_edition sonrasi index 1).
     dism::export_image(wim, 1, &tmp, compress)?;
-    std::fs::rename(&tmp, wim).with_context(|| "Yeniden sikistirilan WIM yerine konamadi")?;
+    std::fs::rename(&tmp, wim).with_context(|| {
+        t(
+            "Yeniden sikistirilan WIM yerine konamadi",
+            "Could not replace the WIM with the recompressed one",
+        )
+    })?;
     Ok(())
 }

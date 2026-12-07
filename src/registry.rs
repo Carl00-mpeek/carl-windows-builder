@@ -4,6 +4,7 @@
 //! yuklenir; islem bittikten sonra `reg unload` yapilir. Unmount/Commit'ten
 //! ONCE tum hive'lar unload edilmelidir, aksi halde commit basarisiz olur.
 
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Context, Result};
 use std::collections::HashMap;
@@ -76,10 +77,14 @@ impl OfflineHives {
         }
         let file = hive.file_path(&self.mnt);
         if !file.exists() {
-            return Err(anyhow!("Hive dosyasi yok: {}", file.display()));
+            return Err(anyhow!(tr!(
+                "Hive dosyasi yok: {}",
+                "Hive file is missing: {}",
+                file.display()
+            )));
         }
         util::run("reg", &["load", &hive.root(), &file.to_string_lossy()])
-            .with_context(|| format!("reg load basarisiz: {:?}", hive))?;
+            .with_context(|| tr!("reg load basarisiz: {:?}", "reg load failed: {:?}", hive))?;
         self.loaded.push(hive);
         Ok(())
     }
@@ -155,7 +160,10 @@ impl OfflineHives {
         let key = self.full_key(hive, subkey);
         let _ = util::capture("reg", &["delete", &key, "/f"]);
         if key_exists(&key) {
-            return Err(anyhow!("Kayit anahtari silinemedi: {subkey}"));
+            return Err(anyhow!(tr!(
+                "Kayit anahtari silinemedi: {subkey}",
+                "Could not delete the registry key: {subkey}"
+            )));
         }
         Ok(())
     }
@@ -238,7 +246,11 @@ impl OfflineHives {
                 }
             }
             if !done {
-                last_err = Some(anyhow!("Hive unload edilemedi: {}", hive.root()));
+                last_err = Some(anyhow!(tr!(
+                    "Hive unload edilemedi: {}",
+                    "Could not unload the hive: {}",
+                    hive.root()
+                )));
             }
         }
         match last_err {
@@ -291,7 +303,7 @@ fn parse_reg_query_value(text: &str, name: &str) -> Option<String> {
 
 /// Katalog hive adi -> Hive. Bilinmeyen ise hata.
 pub fn hive_from_str(s: &str) -> Result<Hive> {
-    Hive::parse(s).ok_or_else(|| anyhow!("Bilinmeyen hive adi: {s}"))
+    Hive::parse(s).ok_or_else(|| anyhow!(tr!("Bilinmeyen hive adi: {s}", "Unknown hive name: {s}")))
 }
 
 #[allow(dead_code)]

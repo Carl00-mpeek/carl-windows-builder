@@ -1,6 +1,8 @@
 //! Katalog modeli: kaldirilabilir uygulamalar/ozellikler/bilesenler ve
 //! gizlilik (telemetri) ogeleri. JSON ile tasinir; arayuzde secilebilir liste.
 
+use crate::lang::{self, t};
+use crate::tr;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -27,13 +29,13 @@ impl Risk {
             Risk::Never => 4,
         }
     }
-    pub fn label_tr(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Risk::Safe => "güvenli",
-            Risk::Low => "düşük",
-            Risk::Medium => "orta",
-            Risk::High => "yüksek",
-            Risk::Never => "KİLİTLİ",
+            Risk::Safe => t("güvenli", "safe"),
+            Risk::Low => t("düşük", "low"),
+            Risk::Medium => t("orta", "medium"),
+            Risk::High => t("yüksek", "high"),
+            Risk::Never => t("KİLİTLİ", "LOCKED"),
         }
     }
 }
@@ -147,6 +149,16 @@ pub enum Action {
     },
 }
 
+/// Ogenin Ingilizce metinleri; bos birakilan alan Turkce gosterilir.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ItemText {
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub breaks_if_removed: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Item {
     pub id: String,
@@ -172,12 +184,16 @@ pub struct Item {
     pub reversible: bool,
     #[serde(default, rename = "reverseNote")]
     pub reverse_note: String,
+    #[serde(default)]
+    pub en: ItemText,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Preset {
     pub id: String,
     pub name: String,
+    #[serde(default, rename = "nameEn")]
+    pub name_en: String,
     #[serde(default)]
     pub select: Vec<String>,
 }
@@ -188,6 +204,8 @@ pub struct Catalog {
     pub schema_version: u32,
     #[serde(default)]
     pub title: String,
+    #[serde(default, rename = "titleEn")]
+    pub title_en: String,
     pub items: Vec<Item>,
     #[serde(default)]
     pub presets: Vec<Preset>,
@@ -202,13 +220,42 @@ fn one() -> u32 {
 
 impl Catalog {
     pub fn from_str(s: &str) -> Result<Catalog> {
-        serde_json::from_str(s).context("Katalog JSON cozulemedi")
+        serde_json::from_str(s).context(t(
+            "Katalog JSON cozulemedi",
+            "Could not parse the catalog JSON",
+        ))
     }
 
     pub fn from_file(path: &Path) -> Result<Catalog> {
-        let s = std::fs::read_to_string(path)
-            .with_context(|| format!("Katalog okunamadi: {}", path.display()))?;
+        let s = std::fs::read_to_string(path).with_context(|| {
+            tr!(
+                "Katalog okunamadi: {}",
+                "Could not read the catalog: {}",
+                path.display()
+            )
+        })?;
         Catalog::from_str(&s)
+    }
+
+    /// Metinleri Ingilizceleriyle degistirir.
+    fn use_english(&mut self) {
+        fn swap(text: &mut String, en: &str) {
+            if !en.is_empty() {
+                *text = en.to_string();
+            }
+        }
+        swap(&mut self.title, &self.title_en);
+        for p in &mut self.presets {
+            swap(&mut p.name, &p.name_en);
+        }
+        for i in &mut self.items {
+            swap(&mut i.name, &i.en.name);
+            swap(&mut i.category, &i.en.category);
+            swap(&mut i.description, &i.en.description);
+            if !i.en.breaks_if_removed.is_empty() {
+                i.breaks_if_removed = i.en.breaks_if_removed.clone();
+            }
+        }
     }
 
     pub fn find(&self, id: &str) -> Option<&Item> {
@@ -229,7 +276,7 @@ impl Catalog {
 pub const BUILTIN_APPS: &str = include_str!("../catalogs/apps.json");
 pub const BUILTIN_TELEMETRY: &str = include_str!("../catalogs/telemetry.json");
 
-/// Once `catalogs/<name>` dosyasini, yoksa gomulu surumu yukler.
+/// Once `catalogs/<name>` dosyasini, yoksa gomulu surumu secili dilde yukler.
 pub fn load_catalog(name: &str, builtin: &str, base_dir: &Path) -> Result<Catalog> {
     let file = base_dir.join("catalogs").join(name);
     let mut cat = if file.exists() {
@@ -237,6 +284,9 @@ pub fn load_catalog(name: &str, builtin: &str, base_dir: &Path) -> Result<Catalo
     } else {
         Catalog::from_str(builtin)?
     };
+    if lang::current() == lang::Lang::En {
+        cat.use_english();
+    }
     crate::guard::clean(&mut cat);
     Ok(cat)
 }
@@ -244,6 +294,25 @@ pub fn load_catalog(name: &str, builtin: &str, base_dir: &Path) -> Result<Catalo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_builtin_item_has_english_text() {
+        for json in [BUILTIN_APPS, BUILTIN_TELEMETRY] {
+            let cat = Catalog::from_str(json).unwrap();
+            assert!(!cat.title_en.is_empty());
+            for i in &cat.items {
+                assert!(!i.en.name.is_empty(), "{}", i.id);
+                assert!(!i.en.category.is_empty(), "{}", i.id);
+                assert!(!i.en.description.is_empty(), "{}", i.id);
+                assert_eq!(
+                    i.en.breaks_if_removed.len(),
+                    i.breaks_if_removed.len(),
+                    "{}",
+                    i.id
+                );
+            }
+        }
+    }
 
     #[test]
     fn items_without_applies_to_match_every_windows() {

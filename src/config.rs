@@ -62,6 +62,9 @@ pub struct BuildConfig {
     #[serde(default)]
     pub purge: Vec<String>,
 
+    /// Son toplu guncellemeyi Microsoft'tan indirip ekle. Sokumden ONCE.
+    #[serde(default)]
+    pub latest_update: bool,
     /// Guncelleme paketleri klasoru (.msu/.cab). Sokumden ONCE eklenir.
     #[serde(default)]
     pub updates_dir: Option<PathBuf>,
@@ -114,6 +117,7 @@ impl BuildConfig {
             telemetry: vec![],
             telemetry_preset: Some("recommended".to_string()),
             purge: vec![],
+            latest_update: false,
             updates_dir: None,
             carlui_setup: Some(PathBuf::from(
                 r"C:\CarlUI\CarlUI-Setup.exe",

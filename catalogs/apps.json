@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "title": "Gereksiz uygulamalar / özellikler kataloğu",
+  "titleEn": "Unneeded apps and features",
   "items": [
     {
       "id": "sys.edge",
@@ -13,6 +14,15 @@
         "bağlantıların açılması (başka tarayıcı kurulana kadar)",
         "Windows içindeki yalnızca Edge ile açılan yardım ve arama bağlantıları"
       ],
+      "en": {
+        "name": "Microsoft Edge",
+        "category": "Browser",
+        "description": "The browser that comes with Windows. It is deleted from the image.\n\nThe computer will have no browser after setup, so put another browser's installer on a USB stick. Windows Update may bring Edge back later.\n\nWebView2 is not deleted, because other programs use it.",
+        "breaksIfRemoved": [
+          "opening links (until another browser is installed)",
+          "help and search links inside Windows that only open in Edge"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -73,6 +83,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Haber akışı gösteren uygulama. Store'dan yeniden kurulabilir.",
+      "en": {
+        "name": "Microsoft News (Bing News)",
+        "category": "News and Bing",
+        "description": "Shows a news feed. Can be installed again from the Store."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -93,6 +108,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Hava durumu uygulaması. Store'dan yeniden kurulabilir.",
+      "en": {
+        "name": "Weather (Bing Weather)",
+        "category": "News and Bing",
+        "description": "Weather app. Can be installed again from the Store."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -107,6 +127,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Arama kutusuna web sonuçlarını getiren paket.",
+      "en": {
+        "name": "Bing Search",
+        "category": "News and Bing",
+        "description": "Package that brings web results into the search box."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -123,6 +148,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Widget'lardaki haber akışını sağlar.",
+      "en": {
+        "name": "Microsoft Start",
+        "category": "News and Bing",
+        "description": "Provides the news feed in Widgets."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -142,6 +172,14 @@
       "breaksIfRemoved": [
         "Windows 11 sorun gidericileri"
       ],
+      "en": {
+        "name": "Get Help",
+        "category": "Help",
+        "description": "Microsoft support app. On Windows 11, the network, sound and printer troubleshooters open in this app.",
+        "breaksIfRemoved": [
+          "Windows 11 troubleshooters"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -156,6 +194,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Windows'u tanıtan ipuçları uygulaması.",
+      "en": {
+        "name": "Tips (Get Started)",
+        "category": "Help",
+        "description": "Tips app that introduces Windows."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -170,6 +213,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Office'i tanıtan ve açan başlatıcı. Kurulu Word veya Excel bundan etkilenmez.",
+      "en": {
+        "name": "Microsoft 365 (Office Hub)",
+        "category": "Office",
+        "description": "Launcher that promotes and opens Office. An installed Word or Excel is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -184,6 +232,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Not alma uygulaması. Office ile gelen OneNote'u etkilemez.",
+      "en": {
+        "name": "OneNote (Store version)",
+        "category": "Office",
+        "description": "Note-taking app. The OneNote that comes with Office is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -200,6 +253,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Reklamlı kart oyunları.",
+      "en": {
+        "name": "Microsoft Solitaire Collection",
+        "category": "Games",
+        "description": "Card games with ads."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -214,6 +272,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Masaüstüne not yapıştırma uygulaması.",
+      "en": {
+        "name": "Sticky Notes",
+        "category": "Productivity",
+        "description": "App for sticking notes on the desktop."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -228,6 +291,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Yapılacaklar listesi uygulaması.",
+      "en": {
+        "name": "Microsoft To Do",
+        "category": "Productivity",
+        "description": "To-do list app."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -242,6 +310,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Masaüstü işlerini otomatikleştirme aracı.",
+      "en": {
+        "name": "Power Automate Desktop",
+        "category": "Productivity",
+        "description": "Tool for automating desktop tasks."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -259,6 +332,14 @@
       "breaksIfRemoved": [
         "Win+F geri bildirim kısayolu"
       ],
+      "en": {
+        "name": "Feedback Hub",
+        "category": "Telemetry",
+        "description": "App that sends feedback and diagnostic data to Microsoft.",
+        "breaksIfRemoved": [
+          "the Win+F feedback shortcut"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -273,6 +354,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Harita uygulaması.",
+      "en": {
+        "name": "Windows Maps",
+        "category": "Maps",
+        "description": "Maps app."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -287,6 +373,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Android veya iPhone'u bilgisayara bağlayan uygulama.",
+      "en": {
+        "name": "Phone Link",
+        "category": "Phone",
+        "description": "App that connects an Android phone or iPhone to the computer."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -304,6 +395,14 @@
       "breaksIfRemoved": [
         "telefonu kamera olarak kullanma"
       ],
+      "en": {
+        "name": "Cross Device Experience",
+        "category": "Phone",
+        "description": "Lets you use your phone's files and camera on the computer.",
+        "breaksIfRemoved": [
+          "using the phone as a camera"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -320,6 +419,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Microsoft'un desteğini bitirdiği sesli asistan. Windows araması bundan etkilenmez.",
+      "en": {
+        "name": "Cortana",
+        "category": "Assistant",
+        "description": "Voice assistant that Microsoft no longer supports. Windows search is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -334,6 +438,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "3D Viewer, 3D Builder, Print 3D ve Mixed Reality Portal uygulamaları.",
+      "en": {
+        "name": "3D Viewer and Mixed Reality",
+        "category": "3D/MR",
+        "description": "The 3D Viewer, 3D Builder, Print 3D and Mixed Reality Portal apps."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -360,6 +469,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "3B çizim uygulaması. Klasik Paint'i etkilemez.",
+      "en": {
+        "name": "Paint 3D",
+        "category": "3D/MR",
+        "description": "3D drawing app. Classic Paint is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -376,6 +490,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Alarm, kronometre ve zamanlayıcı uygulaması. Görev çubuğundaki saat bundan etkilenmez.",
+      "en": {
+        "name": "Alarms & Clock",
+        "category": "Clock",
+        "description": "Alarm, stopwatch and timer app. The taskbar clock is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -390,6 +509,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Mikrofondan ses kaydetme uygulaması.",
+      "en": {
+        "name": "Sound Recorder",
+        "category": "Audio",
+        "description": "App for recording sound from the microphone."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -407,6 +531,14 @@
       "breaksIfRemoved": [
         "Varsayılan müzik oynatıcı"
       ],
+      "en": {
+        "name": "Media Player / Groove",
+        "category": "Media",
+        "description": "The music and video player in Windows 11, Groove Music in Windows 10.",
+        "breaksIfRemoved": [
+          "the default music player"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -421,6 +553,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Windows 10'un varsayılan video oynatıcısı.",
+      "en": {
+        "name": "Movies & TV",
+        "category": "Media",
+        "description": "The default video player in Windows 10."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -435,6 +572,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Microsoft'un video düzenleyicisi.",
+      "en": {
+        "name": "Clipchamp",
+        "category": "Video",
+        "description": "Microsoft's video editor."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -449,6 +591,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Windows ile gelen Teams uygulaması. Sitesinden sonradan kurulabilir.",
+      "en": {
+        "name": "Teams / Chat",
+        "category": "Communication",
+        "description": "The Teams app that comes with Windows. Can be installed later from its website."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -467,6 +614,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Görüntülü görüşme uygulaması.",
+      "en": {
+        "name": "Skype",
+        "category": "Communication",
+        "description": "Video calling app."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -486,6 +638,14 @@
       "breaksIfRemoved": [
         "Posta uygulamasındaki kişi listesi"
       ],
+      "en": {
+        "name": "People",
+        "category": "Communication",
+        "description": "Address book app.",
+        "breaksIfRemoved": [
+          "the contact list in the Mail app"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -502,6 +662,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Eski SMS uygulaması ve SIM kartlı cihazlar için veri planı satın alma uygulaması.",
+      "en": {
+        "name": "Messaging and Mobile Plans",
+        "category": "Communication",
+        "description": "Old SMS app, and an app for buying data plans on devices with a SIM card."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -522,6 +687,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Microsoft'un desteğini bitirdiği eski Posta, Takvim ve Kişiler uygulamaları.",
+      "en": {
+        "name": "Mail and Calendar (old)",
+        "category": "Mail",
+        "description": "The old Mail, Calendar and People apps that Microsoft no longer supports."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -536,6 +706,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Geliştiriciler için pano uygulaması.",
+      "en": {
+        "name": "Dev Home",
+        "category": "Developer",
+        "description": "Dashboard app for developers."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -550,6 +725,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Uzaktan yardım alma ve verme uygulaması.",
+      "en": {
+        "name": "Quick Assist (Store version)",
+        "category": "Remote help",
+        "description": "App for getting and giving remote help."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -564,6 +744,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Aile hesapları ve ebeveyn denetimi uygulaması.",
+      "en": {
+        "name": "Microsoft Family",
+        "category": "Family",
+        "description": "App for family accounts and parental controls."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -583,6 +768,11 @@
         "win11": true,
         "minBuild": 22000
       },
+      "en": {
+        "name": "Copilot",
+        "category": "Copilot",
+        "description": "Microsoft's AI assistant."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -597,6 +787,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Windows ile gelen yeni Outlook. Office içindeki klasik Outlook bundan etkilenmez.",
+      "en": {
+        "name": "New Outlook",
+        "category": "Mail",
+        "description": "The new Outlook that comes with Windows. The classic Outlook in Office is not affected."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -616,6 +811,11 @@
         "win11": true,
         "minBuild": 22000
       },
+      "en": {
+        "name": "Widgets",
+        "category": "Widgets",
+        "description": "The widgets panel on the taskbar (weather, news)."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -633,6 +833,14 @@
       "breaksIfRemoved": [
         "Game Bar (Win+G)"
       ],
+      "en": {
+        "name": "Xbox Game Bar",
+        "category": "Xbox",
+        "description": "In-game screen recording and the Win+G bar. The sign-in components for Store and Game Pass games are kept.",
+        "breaksIfRemoved": [
+          "Game Bar (Win+G)"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -674,6 +882,14 @@
       "breaksIfRemoved": [
         "Game Pass oyunlarını kurma"
       ],
+      "en": {
+        "name": "Xbox app",
+        "category": "Xbox",
+        "description": "Game store and Game Pass app. The sign-in components are not deleted.",
+        "breaksIfRemoved": [
+          "installing Game Pass games"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -698,6 +914,11 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Eski cüzdan uygulaması.",
+      "en": {
+        "name": "Microsoft Pay (Wallet)",
+        "category": "Shopping",
+        "description": "Old wallet app."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -717,6 +938,14 @@
       "breaksIfRemoved": [
         "klavyedeki hesap makinesi tuşu"
       ],
+      "en": {
+        "name": "Calculator",
+        "category": "Everyday tools",
+        "description": "The Windows calculator.",
+        "breaksIfRemoved": [
+          "the calculator key on the keyboard"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -736,6 +965,14 @@
       "breaksIfRemoved": [
         "resimleri çift tıklayarak açma (başka program kurulana kadar)"
       ],
+      "en": {
+        "name": "Photos",
+        "category": "Everyday tools",
+        "description": "The default program for opening pictures.",
+        "breaksIfRemoved": [
+          "opening pictures by double-clicking (until another program is installed)"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -752,6 +989,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Web kamerası uygulaması. Diğer programlar kamerayı kullanmaya devam eder.",
+      "en": {
+        "name": "Camera",
+        "category": "Everyday tools",
+        "description": "Webcam app. Other programs can still use the camera."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -771,6 +1013,14 @@
       "breaksIfRemoved": [
         "Win+Shift+S kısayolu"
       ],
+      "en": {
+        "name": "Snipping Tool",
+        "category": "Everyday tools",
+        "description": "Tool for taking screenshots.",
+        "breaksIfRemoved": [
+          "the Win+Shift+S shortcut"
+        ]
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -787,6 +1037,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Basit çizim programı.",
+      "en": {
+        "name": "Paint (Windows 11)",
+        "category": "Everyday tools",
+        "description": "Simple drawing program."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -803,6 +1058,11 @@
       "risk": "medium",
       "defaultSelected": false,
       "description": "Yeni Not Defteri. Silinirse eski sürüm kalır; ikisini birden silme.",
+      "en": {
+        "name": "Notepad (Windows 11)",
+        "category": "Everyday tools",
+        "description": "The new Notepad. If you delete it the old version remains, so do not delete both."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -819,6 +1079,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Sekmeli komut satırı. Silinirse klasik konsol penceresi kullanılır.",
+      "en": {
+        "name": "Windows Terminal",
+        "category": "Everyday tools",
+        "description": "Command line with tabs. If you delete it, the classic console window is used."
+      },
       "actions": [
         {
           "type": "appx_remove",
@@ -835,6 +1100,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Basit belge düzenleyici.",
+      "en": {
+        "name": "WordPad",
+        "category": "Optional component",
+        "description": "Simple document editor."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -849,6 +1119,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Uzaktan yardım aracının Windows bileşeni olarak gelen eski sürümü.",
+      "en": {
+        "name": "Quick Assist (old version)",
+        "category": "Optional component",
+        "description": "The old version of the remote help tool, included as a Windows component."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -863,6 +1138,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Yapılan işlemleri ekran görüntüsüyle kaydeden araç.",
+      "en": {
+        "name": "Steps Recorder",
+        "category": "Optional component",
+        "description": "Tool that records what you do with screenshots."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -877,6 +1157,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Klasik Windows Media Player. Kaldırılınca bazı eski oyun ve programların videoları oynamayabilir.",
+      "en": {
+        "name": "Windows Media Player (old)",
+        "category": "Optional component",
+        "description": "Classic Windows Media Player. Without it, videos in some older games and programs may not play."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -894,6 +1179,14 @@
       "breaksIfRemoved": [
         "Edge'in Internet Explorer modu"
       ],
+      "en": {
+        "name": "Internet Explorer 11",
+        "category": "Optional component",
+        "description": "Old browser.",
+        "breaksIfRemoved": [
+          "Internet Explorer mode in Edge"
+        ]
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -910,6 +1203,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "El yazısıyla denklem girme bileşeni.",
+      "en": {
+        "name": "Math Recognizer",
+        "category": "Optional component",
+        "description": "Component for entering equations by handwriting."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -926,6 +1224,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Faks gönderme ve belge tarama programı.",
+      "en": {
+        "name": "Windows Fax and Scan",
+        "category": "Optional component",
+        "description": "Program for sending faxes and scanning documents."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -942,6 +1245,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Eski betik düzenleyicisi. PowerShell'in kendisini etkilemez.",
+      "en": {
+        "name": "PowerShell ISE",
+        "category": "Optional component",
+        "description": "Old script editor. PowerShell itself is not affected."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -958,6 +1266,11 @@
       "risk": "low",
       "defaultSelected": false,
       "description": "Windows 10'daki klasik Paint.",
+      "en": {
+        "name": "Paint (classic)",
+        "category": "Optional component",
+        "description": "The classic Paint in Windows 10."
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -977,6 +1290,14 @@
       "breaksIfRemoved": [
         "metin dosyalarını açma (başka düzenleyici kurulana kadar)"
       ],
+      "en": {
+        "name": "Notepad (classic)",
+        "category": "Optional component",
+        "description": "The classic Notepad in Windows 10.",
+        "breaksIfRemoved": [
+          "opening text files (until another editor is installed)"
+        ]
+      },
       "actions": [
         {
           "type": "capability_remove",
@@ -993,6 +1314,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Eski ve güvensiz dosya paylaşım protokolü. Kaldırmak önerilir, yalnızca çok eski ağ diskleri ve yazıcılar kullanır.",
+      "en": {
+        "name": "SMB 1.0 protocol",
+        "category": "Windows feature",
+        "description": "Old and insecure file sharing protocol. Removing it is recommended, only very old network drives and printers use it."
+      },
       "actions": [
         {
           "type": "feature_disable",
@@ -1008,6 +1334,11 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Eski ve güvensiz PowerShell sürümü. Güncel PowerShell bundan etkilenmez.",
+      "en": {
+        "name": "PowerShell 2.0",
+        "category": "Windows feature",
+        "description": "Old and insecure PowerShell version. Current PowerShell is not affected."
+      },
       "actions": [
         {
           "type": "feature_disable",
@@ -1021,6 +1352,7 @@
     {
       "id": "recommended",
       "name": "Önerilen",
+      "nameEn": "Recommended",
       "select": [
         "appx.bingnews",
         "appx.bingweather",

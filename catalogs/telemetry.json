@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "title": "Sistem programları, telemetri ve gizlilik",
+  "titleEn": "System programs, telemetry and privacy",
   "items": [
     {
       "id": "sys.windowsupdate",
@@ -9,28 +10,103 @@
       "risk": "high",
       "defaultSelected": false,
       "description": "Windows'u, sürücüleri ve Store uygulamalarını güncelleyen servisler.\n\nKapat: servisler durur. Hizmetler penceresinden sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Windows'un bileşen kurmak için kullandığı çekirdek servis silinmez, kapalı bırakılır.",
-      "breaksIfRemoved": ["güvenlik güncellemeleri", "Store'dan uygulama kurma", "dil paketi ve .NET 3.5 gibi bileşenleri internetten kurma"],
+      "breaksIfRemoved": [
+        "güvenlik güncellemeleri",
+        "Store'dan uygulama kurma",
+        "dil paketi ve .NET 3.5 gibi bileşenleri internetten kurma"
+      ],
+      "en": {
+        "name": "Windows Update",
+        "category": "System programs",
+        "description": "Services that update Windows, drivers and Store apps.\n\nOff: the services stop. They can be turned back on later in the Services window.\nRemove: the services that start updates and turn themselves back on are deleted, along with their tasks. The core service Windows uses to install components is not deleted, only left off.",
+        "breaksIfRemoved": [
+          "security updates",
+          "installing apps from the Store",
+          "installing components such as language packs and .NET 3.5 from the internet"
+        ]
+      },
       "actions": [
-        { "type": "service_set", "service": "wuauserv", "start": 4 },
-        { "type": "service_set", "service": "UsoSvc", "start": 4 },
-        { "type": "service_set", "service": "WaaSMedicSvc", "start": 4 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "kind": "DWORD", "value": 1 }
+        {
+          "type": "service_set",
+          "service": "wuauserv",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "UsoSvc",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "WaaSMedicSvc",
+          "start": 4
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoUpdate",
+          "kind": "DWORD",
+          "value": 1
+        }
       ],
       "removeActions": [
-        { "type": "service_delete", "service": "UsoSvc" },
-        { "type": "service_delete", "service": "WaaSMedicSvc" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan Static Task" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Work" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Wake To Work" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Universal Orchestrator Start" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\UpdateModelTask" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\USO_UxBroker" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_AC" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_Battery" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\WaaSMedic\\PerformRemediation" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\WindowsUpdate\\Scheduled Start" }
+        {
+          "type": "service_delete",
+          "service": "UsoSvc"
+        },
+        {
+          "type": "service_delete",
+          "service": "WaaSMedicSvc"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan Static Task"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Work"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Wake To Work"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Universal Orchestrator Start"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\UpdateModelTask"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\USO_UxBroker"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Report policies"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_AC"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot_Battery"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\WaaSMedic\\PerformRemediation"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\WindowsUpdate\\Scheduled Start"
+        }
       ]
     },
     {
@@ -40,28 +116,105 @@
       "risk": "high",
       "defaultSelected": false,
       "description": "Windows'un virüs koruması.\n\nKapat: koruma servisleri başlamaz, dosyaları kalır.\nKaldır: servisleri, görevleri ve program klasörü silinir.\n\nGüvenlik duvarı ve Windows Güvenliği penceresi her iki durumda da kalır.",
-      "breaksIfRemoved": ["virüslere karşı gerçek zamanlı koruma (yerine başka bir antivirüs kurun)"],
+      "breaksIfRemoved": [
+        "virüslere karşı gerçek zamanlı koruma (yerine başka bir antivirüs kurun)"
+      ],
+      "en": {
+        "name": "Microsoft Defender Antivirus",
+        "category": "System programs",
+        "description": "Virus protection in Windows.\n\nOff: the protection services do not start, their files stay.\nRemove: the services, tasks and program folder are deleted.\n\nThe firewall and the Windows Security window stay in both cases.",
+        "breaksIfRemoved": [
+          "real-time protection against viruses (install another antivirus instead)"
+        ]
+      },
       "actions": [
-        { "type": "service_set", "service": "WinDefend", "start": 4 },
-        { "type": "service_set", "service": "WdNisSvc", "start": 4 },
-        { "type": "service_set", "service": "WdNisDrv", "start": 4 },
-        { "type": "service_set", "service": "WdFilter", "start": 4 },
-        { "type": "service_set", "service": "Sense", "start": 4 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows Defender", "name": "DisableAntiSpyware", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows Defender\\Real-Time Protection", "name": "DisableRealtimeMonitoring", "kind": "DWORD", "value": 1 }
+        {
+          "type": "service_set",
+          "service": "WinDefend",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "WdNisSvc",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "WdNisDrv",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "WdFilter",
+          "start": 4
+        },
+        {
+          "type": "service_set",
+          "service": "Sense",
+          "start": 4
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows Defender",
+          "name": "DisableAntiSpyware",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows Defender\\Real-Time Protection",
+          "name": "DisableRealtimeMonitoring",
+          "kind": "DWORD",
+          "value": 1
+        }
       ],
       "removeActions": [
-        { "type": "service_delete", "service": "WinDefend" },
-        { "type": "service_delete", "service": "WdNisSvc" },
-        { "type": "service_delete", "service": "WdNisDrv" },
-        { "type": "service_delete", "service": "WdFilter" },
-        { "type": "service_delete", "service": "Sense" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Verification" },
-        { "type": "file_delete", "path": "Program Files\\Windows Defender" },
-        { "type": "file_delete", "path": "Program Files (x86)\\Windows Defender" }
+        {
+          "type": "service_delete",
+          "service": "WinDefend"
+        },
+        {
+          "type": "service_delete",
+          "service": "WdNisSvc"
+        },
+        {
+          "type": "service_delete",
+          "service": "WdNisDrv"
+        },
+        {
+          "type": "service_delete",
+          "service": "WdFilter"
+        },
+        {
+          "type": "service_delete",
+          "service": "Sense"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Verification"
+        },
+        {
+          "type": "file_delete",
+          "path": "Program Files\\Windows Defender"
+        },
+        {
+          "type": "file_delete",
+          "path": "Program Files (x86)\\Windows Defender"
+        }
       ]
     },
     {
@@ -71,14 +224,42 @@
       "risk": "medium",
       "defaultSelected": false,
       "description": "Microsoft'un bulut depolama programı.\n\nKapat: ilk girişte kurulmaz ve eşitleme politikayla engellenir.\nKaldır: kurulum dosyası da silinir. İstenirse sitesinden kurulabilir, önce politikanın silinmesi gerekir.",
-      "breaksIfRemoved": ["masaüstü ve belgelerin OneDrive'a yedeklenmesi"],
+      "breaksIfRemoved": [
+        "masaüstü ve belgelerin OneDrive'a yedeklenmesi"
+      ],
+      "en": {
+        "name": "OneDrive",
+        "category": "System programs",
+        "description": "Microsoft's cloud storage program.\n\nOff: it is not installed at first sign-in, and syncing is blocked by policy.\nRemove: the installer is deleted too. You can install it from its website later, but the policy has to be deleted first.",
+        "breaksIfRemoved": [
+          "backing up the desktop and documents to OneDrive"
+        ]
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\OneDrive", "name": "DisableFileSyncNGSC", "kind": "DWORD", "value": 1 },
-        { "type": "reg_delete", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "name": "OneDriveSetup" }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\OneDrive",
+          "name": "DisableFileSyncNGSC",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_delete",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+          "name": "OneDriveSetup"
+        }
       ],
       "removeActions": [
-        { "type": "file_delete", "path": "Windows\\System32\\OneDriveSetup.exe" },
-        { "type": "file_delete", "path": "Windows\\SysWOW64\\OneDriveSetup.exe" }
+        {
+          "type": "file_delete",
+          "path": "Windows\\System32\\OneDriveSetup.exe"
+        },
+        {
+          "type": "file_delete",
+          "path": "Windows\\SysWOW64\\OneDriveSetup.exe"
+        }
       ]
     },
     {
@@ -88,8 +269,20 @@
       "risk": "medium",
       "defaultSelected": false,
       "description": "Güncellemelerin kendiliğinden inip kurulması. Kapatınca Windows Update çalışmaya devam eder, güncellemeleri Ayarlar'dan siz başlatırsınız. Store bundan etkilenmez.",
+      "en": {
+        "name": "Automatic updates",
+        "category": "System programs",
+        "description": "Updates download and install by themselves. If you turn this off, Windows Update still works and you start updates yourself in Settings. The Store is not affected."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "kind": "DWORD", "value": 1 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoUpdate",
+          "kind": "DWORD",
+          "value": 1
+        }
       ]
     },
     {
@@ -99,9 +292,26 @@
       "risk": "medium",
       "defaultSelected": false,
       "description": "Windows Update'in sürücüleri de güncellemesi. Kapatırsanız ekran kartı gibi sürücüleri üreticisinin sitesinden kurarsınız.",
-      "breaksIfRemoved": ["yeni takılan donanımın sürücüsünün kendiliğinden bulunması"],
+      "breaksIfRemoved": [
+        "yeni takılan donanımın sürücüsünün kendiliğinden bulunması"
+      ],
+      "en": {
+        "name": "Drivers through Windows Update",
+        "category": "System programs",
+        "description": "Windows Update also updates drivers. If you turn this off, you install drivers such as the graphics driver from the manufacturer's website.",
+        "breaksIfRemoved": [
+          "finding drivers for newly connected hardware automatically"
+        ]
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ExcludeWUDriversInQualityUpdate", "kind": "DWORD", "value": 1 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ExcludeWUDriversInQualityUpdate",
+          "kind": "DWORD",
+          "value": 1
+        }
       ]
     },
     {
@@ -111,12 +321,52 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Microsoft'a gönderilen kullanım verisi. Kapatınca Microsoft'un belgelediği politikalar yazılır. Home ve Pro sürümlerinde zorunlu en düşük düzey yine kalır.",
+      "en": {
+        "name": "Sending diagnostic data",
+        "category": "Telemetry",
+        "description": "Usage data sent to Microsoft. Turning this off sets the policies Microsoft documents. Home and Pro editions still send the required minimum."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableOneSettingsDownloads", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowDeviceNameInTelemetry", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "name": "AllowTelemetry", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "AllowTelemetry",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DoNotShowFeedbackNotifications",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DisableOneSettingsDownloads",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "AllowDeviceNameInTelemetry",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+          "name": "AllowTelemetry",
+          "kind": "DWORD",
+          "value": 0
+        }
       ],
       "reversible": true,
       "reverseNote": "Politika degerlerini sil."
@@ -128,10 +378,33 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Hata günlüklerinin ve bellek dökümlerinin ek veri olarak toplanması.",
-      "appliesTo": { "win10": false, "win11": true, "minBuild": 22000 },
+      "appliesTo": {
+        "win10": false,
+        "win11": true,
+        "minBuild": 22000
+      },
+      "en": {
+        "name": "Diagnostic log collection",
+        "category": "Telemetry",
+        "description": "Collecting error logs and memory dumps as additional data."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDiagnosticLogCollection", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDumpCollection", "kind": "DWORD", "value": 1 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDiagnosticLogCollection",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDumpCollection",
+          "kind": "DWORD",
+          "value": 1
+        }
       ]
     },
     {
@@ -141,11 +414,39 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Tanılama verisini toplayıp gönderen servis.\n\nKapat: servis durur, sonradan açılabilir.\nKaldır: servis kaydı silinir.",
-      "breaksIfRemoved": ["Tanılama Veri Görüntüleyici verisi", "OneSettings tabanlı özellik deneyleri"],
-      "removeActions": [ { "type": "service_delete", "service": "DiagTrack" } ],
+      "breaksIfRemoved": [
+        "Tanılama Veri Görüntüleyici verisi",
+        "OneSettings tabanlı özellik deneyleri"
+      ],
+      "removeActions": [
+        {
+          "type": "service_delete",
+          "service": "DiagTrack"
+        }
+      ],
+      "en": {
+        "name": "Telemetry service (DiagTrack)",
+        "category": "Telemetry",
+        "description": "Service that collects and sends diagnostic data.\n\nOff: the service stops and can be turned on later.\nRemove: the service entry is deleted.",
+        "breaksIfRemoved": [
+          "data in Diagnostic Data Viewer",
+          "feature experiments based on OneSettings"
+        ]
+      },
       "actions": [
-        { "type": "service_set", "service": "DiagTrack", "start": 4 },
-        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "kind": "DWORD", "value": 0 }
+        {
+          "type": "service_set",
+          "service": "DiagTrack",
+          "start": 4
+        },
+        {
+          "type": "reg_set",
+          "hive": "SYSTEM",
+          "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener",
+          "name": "Start",
+          "kind": "DWORD",
+          "value": 0
+        }
       ],
       "reversible": true,
       "reverseNote": "Start degerini yedekten geri yukle."
@@ -157,7 +458,18 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Şirketlerin cihaz yönetimi (Intune/MDM) iletilerini taşır. Ev kullanıcısının ihtiyacı yoktur. Silinmesi Windows'un sysprep aracını bozduğu için yalnızca kapatılabilir.",
-      "actions": [ { "type": "service_set", "service": "dmwappushservice", "start": 4 } ]
+      "en": {
+        "name": "WAP push service",
+        "category": "Telemetry",
+        "description": "Carries device management messages for companies (Intune/MDM). Home users do not need it. It can only be turned off, because deleting it breaks the Windows sysprep tool."
+      },
+      "actions": [
+        {
+          "type": "service_set",
+          "service": "dmwappushservice",
+          "start": 4
+        }
+      ]
     },
     {
       "id": "tel.appcompat",
@@ -166,13 +478,48 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Kurulu programların ve sürücülerin listesini çıkarıp gönderen CompatTelRunner.\n\nKapat: görevleri silinir, politikalar yazılır.\nKaldır: programın kendisi de silinir.",
-      "breaksIfRemoved": ["Windows 11 uygunluk değerlendirmesi"],
-      "removeActions": [ { "type": "file_delete", "path": "Windows\\System32\\CompatTelRunner.exe" } ],
+      "breaksIfRemoved": [
+        "Windows 11 uygunluk değerlendirmesi"
+      ],
+      "removeActions": [
+        {
+          "type": "file_delete",
+          "path": "Windows\\System32\\CompatTelRunner.exe"
+        }
+      ],
+      "en": {
+        "name": "Compatibility Appraiser",
+        "category": "Telemetry",
+        "description": "CompatTelRunner, which lists your installed programs and drivers and sends the list.\n\nOff: its tasks are deleted and policies are set.\nRemove: the program itself is deleted too.",
+        "breaksIfRemoved": [
+          "the Windows 11 eligibility check"
+        ]
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "AITEnable", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInventory", "kind": "DWORD", "value": 1 },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater" }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "AITEnable",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "DisableInventory",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater"
+        }
       ],
       "reversible": true,
       "reverseNote": "Gorevleri XML yedeginden iceri aktar, politikalari sil."
@@ -184,11 +531,32 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Kullanım istatistiği toplayan zamanlanmış görevler.",
+      "en": {
+        "name": "Customer Experience Program (CEIP)",
+        "category": "Telemetry",
+        "description": "Scheduled tasks that collect usage statistics."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\SQMClient\\Windows", "name": "CEIPEnable", "kind": "DWORD", "value": 0 },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask" }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\SQMClient\\Windows",
+          "name": "CEIPEnable",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask"
+        }
       ]
     },
     {
@@ -198,11 +566,35 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Çöken programların raporlarını Microsoft'a gönderir.",
-      "breaksIfRemoved": ["Çevrimiçi hata raporu gönderimi"],
+      "breaksIfRemoved": [
+        "Çevrimiçi hata raporu gönderimi"
+      ],
+      "en": {
+        "name": "Error reporting",
+        "category": "Telemetry",
+        "description": "Sends reports about crashed programs to Microsoft.",
+        "breaksIfRemoved": [
+          "sending error reports online"
+        ]
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "kind": "DWORD", "value": 1 },
-        { "type": "service_set", "service": "WerSvc", "start": 4 },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting" }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\Windows Error Reporting",
+          "name": "Disabled",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "service_set",
+          "service": "WerSvc",
+          "start": 4
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting"
+        }
       ]
     },
     {
@@ -212,9 +604,22 @@
       "risk": "low",
       "defaultSelected": true,
       "description": "Donanım bilgilerini düzenli olarak gönderir.\n\nKapat: görevi silinir.\nKaldır: programın kendisi de silinir.",
-      "removeActions": [ { "type": "file_delete", "path": "Windows\\System32\\DeviceCensus.exe" } ],
+      "removeActions": [
+        {
+          "type": "file_delete",
+          "path": "Windows\\System32\\DeviceCensus.exe"
+        }
+      ],
+      "en": {
+        "name": "Device Census",
+        "category": "Telemetry",
+        "description": "Regularly sends information about your hardware.\n\nOff: its task is deleted.\nRemove: the program itself is deleted too."
+      },
       "actions": [
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Device Information\\Device" }
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Device Information\\Device"
+        }
       ]
     },
     {
@@ -224,9 +629,20 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Windows'un arada sorduğu memnuniyet soruları için çalışan görevler.",
+      "en": {
+        "name": "Feedback requests",
+        "category": "Telemetry",
+        "description": "Tasks behind the satisfaction questions Windows asks now and then."
+      },
       "actions": [
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient" },
-        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload" }
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient"
+        },
+        {
+          "type": "task_delete",
+          "path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload"
+        }
       ]
     },
     {
@@ -236,9 +652,28 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Uygulamaların size özel reklam göstermek için kullandığı kimlik.",
+      "en": {
+        "name": "Advertising ID",
+        "category": "Privacy",
+        "description": "The ID apps use to show you personalized ads."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AdvertisingInfo", "name": "DisabledByGroupPolicy", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "name": "Enabled", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\AdvertisingInfo",
+          "name": "DisabledByGroupPolicy",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+          "name": "Enabled",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     },
     {
@@ -248,10 +683,36 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Açtığınız belge ve uygulamaların geçmişinin tutulması ve gönderilmesi.",
+      "en": {
+        "name": "Activity history",
+        "category": "Privacy",
+        "description": "Keeping and sending a history of the documents and apps you open."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "EnableActivityFeed", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "PublishUserActivities", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "UploadUserActivities", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\System",
+          "name": "EnableActivityFeed",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\System",
+          "name": "PublishUserActivities",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\System",
+          "name": "UploadUserActivities",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     },
     {
@@ -261,9 +722,28 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Tanılama verinize göre gösterilen ipucu ve reklamlar.",
+      "en": {
+        "name": "Tailored suggestions",
+        "category": "Privacy",
+        "description": "Tips and ads chosen from your diagnostic data."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableTailoredExperiencesWithDiagnosticData", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "name": "TailoredExperiencesWithDiagnosticDataEnabled", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableTailoredExperiencesWithDiagnosticData",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+          "name": "TailoredExperiencesWithDiagnosticDataEnabled",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     },
     {
@@ -273,11 +753,44 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Candy Crush ve TikTok gibi önerilen uygulamaların siz istemeden kurulması.",
+      "en": {
+        "name": "Silent app installs",
+        "category": "Privacy",
+        "description": "Suggested apps such as Candy Crush and TikTok being installed without asking you."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338388Enabled", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SilentInstalledAppsEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "PreInstalledAppsEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "OemPreInstalledAppsEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338388Enabled",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     },
     {
@@ -287,11 +800,44 @@
       "risk": "safe",
       "defaultSelected": true,
       "description": "Yazdıklarınızdan ve el yazınızdan kişisel sözlük oluşturmak için toplanan veri.",
+      "en": {
+        "name": "Typing and speech data",
+        "category": "Privacy",
+        "description": "Data collected from your typing and handwriting to build a personal dictionary."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitInkCollection", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitTextCollection", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore", "name": "HarvestContacts", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Input\\TIPC", "name": "Enabled", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitInkCollection",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitTextCollection",
+          "kind": "DWORD",
+          "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+          "name": "HarvestContacts",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "NTUSER",
+          "key": "Software\\Microsoft\\Input\\TIPC",
+          "name": "Enabled",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     },
     {
@@ -301,10 +847,36 @@
       "risk": "safe",
       "defaultSelected": false,
       "description": "Microsoft Edge'in kullanım ve site verisi göndermesi. Edge'in kendisi kalır.",
+      "en": {
+        "name": "Edge diagnostic data",
+        "category": "Privacy",
+        "description": "Microsoft Edge sending usage and site data. Edge itself stays."
+      },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "MetricsReportingEnabled", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "DiagnosticData", "kind": "DWORD", "value": 0 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Edge", "name": "PersonalizationReportingEnabled", "kind": "DWORD", "value": 0 }
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Edge",
+          "name": "MetricsReportingEnabled",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Edge",
+          "name": "DiagnosticData",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Edge",
+          "name": "PersonalizationReportingEnabled",
+          "kind": "DWORD",
+          "value": 0
+        }
       ]
     }
   ],
@@ -312,11 +884,22 @@
     {
       "id": "recommended",
       "name": "Önerilen",
+      "nameEn": "Recommended",
       "select": [
-        "tel.policies", "tel.limitwin11", "tel.diagtrack", "tel.dmwappush",
-        "tel.appcompat", "tel.ceip", "tel.wer", "tel.devicecensus",
-        "tel.feedback", "tel.advertising", "tel.activityfeed", "tel.tailored",
-        "tel.contentdelivery", "tel.input"
+        "tel.policies",
+        "tel.limitwin11",
+        "tel.diagtrack",
+        "tel.dmwappush",
+        "tel.appcompat",
+        "tel.ceip",
+        "tel.wer",
+        "tel.devicecensus",
+        "tel.feedback",
+        "tel.advertising",
+        "tel.activityfeed",
+        "tel.tailored",
+        "tel.contentdelivery",
+        "tel.input"
       ]
     }
   ]

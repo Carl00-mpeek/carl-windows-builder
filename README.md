@@ -1,126 +1,108 @@
-<img src="assets/logo.svg" width="96" alt="Carl Windows Builder logosu">
+<img src="assets/logo.svg" width="96" alt="Carl Windows Builder logo">
 
 # Carl Windows Builder (cwb)
 
-Stok bir Windows 10/11 ISO'sundan özelleştirilmiş, önyüklenebilir bir ISO üreten
-araç: pencereli arayüz ve komut satırı. Rust ile yazılmıştır.
+**English** | [Türkçe](README.tr.md)
 
+Builds a customized, bootable ISO from a stock Windows 10/11 ISO. Choose what stays
+and what goes in a window, or use the command line. It is written in Rust, drives
+the DISM tools that come with Windows, and does not change the original ISO.
 
-## Tasarım kararı
+![The Apps page, with a switch for each app](assets/screenshot-en.png)
 
-Araç, WIM biçimini veya Windows bileşen deposunu sıfırdan **yeniden yazmaz**.
-Bunun yerine işletim sisteminin **kendi DISM altyapısını** sürer:
+## Download
 
-- **Yapısal veri okuma** (edition listesi, provisioned AppX, capability, feature):
-  PowerShell DISM cmdlet'leri `ConvertTo-Json` ile. Çıktı yerelleştirilmemiştir,
-  alan adları sabittir; Türkçe Windows'ta bile güvenle ayrıştırılır.
-- **İşlemler** (mount / unmount / remove / add-package / cleanup / export):
-  `dism.exe` çıkış koduyla.
-- **Offline registry** düzenleme: `reg load/add/delete/unload` çıkış koduyla.
-- **ISO üretimi**: ADK `oscdimg` varsa onunla (BIOS+UEFI); yoksa Windows yerleşik
-  IMAPI2 ile (yalnızca UEFI, en iyi çaba).
+Get the latest version from the
+[Releases page](https://github.com/Carl00-mpeek/carl-windows-builder/releases/latest):
 
-## Kapsam
+| File | Use |
+|---|---|
+| `cwb-setup-x64.exe` | Installer |
+| `cwb-portable-x64.exe` | Single file, no installation |
+| `cwb-portable-x64.zip` | Portable version with the catalogs and READMEs |
 
-Yapar:
-- Gereksiz uygulama / capability / feature kaldırma (katalogdan seçilerek, risk etiketli)
-- Gizlilik / telemetri (tanılama verisi) politikaları — Microsoft'un belgelediği ayarlar
-- Güncelleme entegrasyonu (SSU/LCU/.NET CU) — **temizlikten önce**
-- CarlUI kurulumunu ISO'ya ekleme + ilk girişte sessiz kurulum
-- `autounattend.xml` (edition seçimi, isteğe bağlı Win11 donanım / Microsoft hesabı bypass)
-- WinSxS temizliği (`/StartComponentCleanup /ResetBase`) ve yeniden sıkıştırma
-- Dry-run (hiçbir değişiklik yapmadan plan üretme) ve `plan.json` raporu
+The files are not code-signed, so Windows SmartScreen may show a warning.
 
-- İsteğe bağlı: Windows Update, Defender ve OneDrive'ı kapatma ya da kaldırma. Hazır
-  seçimlerin hiçbiri bunlara dokunmaz, tek tek seçilmeleri gerekir.
+## What it does
 
-**Sistemi bozan işlemler engellenir:** `src/guard.rs`, kataloglardaki her işlemi yüklerken
-denetler. Çekirdek servisleri kapatan, Store/çalışma zamanı paketlerini kaldıran ya da izin
-listesinde olmayan bir servisi veya dosyayı silen işlemler listeden çıkarılır. `catalogs/`
-klasörüne elle konan kataloglar da aynı denetimden geçer.
+- Removes apps and optional features you pick from a list
+- Turns off telemetry, using the settings Microsoft documents
+- Optionally turns off or removes Windows Update, Defender and OneDrive, and removes
+  Edge. The recommended selection does not touch any of these
+- Optionally downloads the latest cumulative update for the ISO from Microsoft and
+  adds it
+- Adds your own `.msu` / `.cab` updates from a folder
+- Adds CarlUI and installs it at first sign-in
+- Writes `autounattend.xml`: edition, language, local account, and optional skipping
+  of the Windows 11 hardware check and the Microsoft account requirement
+- Cleans up and recompresses the image
+- Dry run: reports what would change without creating an ISO
 
-## Önkoşullar
+Every catalog entry is checked by `src/guard.rs`. Actions known to break Windows are
+left out, also in catalogs you add to the `catalogs/` folder yourself.
 
-- Windows 10/11 x64, **yönetici hakları** (DISM mount, reg load, takeown).
-- ~30–40 GB boş disk (SSD önerilir); çalışma klasörü OneDrive/eşitlenen klasör **olmamalı**.
-- Önerilen: Windows ADK "Deployment Tools" (`dism.exe` + `oscdimg.exe`). Win11 24H2+
-  imajlarda host DISM'i eski kalabilir; ADK DISM'i varsa otomatik tercih edilir.
-- Antivirüs: çalışma klasörünü gerçek zamanlı taramadan hariç tutun (mount edilen
-  imajı tararsa çok yavaşlar / hive kilitlenebilir).
+## Requirements
 
-## Kullanım
+- Windows 10/11 x64 and administrator rights
+- 30-40 GB of free space, not in a synced folder such as OneDrive
+- Recommended: "Deployment Tools" from the Windows ADK. Without them the new ISO
+  boots on UEFI only
 
-`cwb.exe` dosyasını çift tıklayarak (ya da argümansız çalıştırarak) pencereli
-arayüzü açabilirsiniz: ISO'yu seçin, uygulamaları ve sistem ayarlarını açıp kapatın,
-"ISO oluştur"a basın. Aynı işlemler komut satırından:
+## Usage
+
+1. Open `cwb.exe` and allow administrator rights when asked.
+2. On **Source**, choose the ISO, press **Read ISO** and pick the edition.
+3. On **Apps**, **System** and **Setup**, turn items on and off.
+4. On **Build**, press **Dry run** first, then **Build ISO**.
+
+The language (Türkçe / English) is at the bottom left.
+
+On the command line:
 
 ```powershell
-# ISO içindeki edition'ları listele
-cwb editions --iso C:\ISO\Win11_24H2.iso
-
-# Bir index'in sürüm bilgisi
-cwb inspect --iso C:\ISO\Win11_24H2.iso --index 6
-
-# Katalogları gör
+cwb editions --iso C:\ISO\Win11.iso
 cwb apps
 cwb telemetry
-
-# Örnek yapılandırma üret, düzenle
 cwb sample-config --out build.json
-
-# Önce dry-run (hiçbir şey değiştirmez, plan.json üretir)
 cwb build --config build.json --dry-run
-
-# Gerçek derleme (yönetici konsolundan)
 cwb build --config build.json
-
-# Kesinti sonrası yarım kalan mount'ları temizle
 cwb cleanup
 ```
 
-## Yapılandırma (build.json)
+`cwb cleanup` clears mounts left behind by an interrupted build. Add `--lang en` or
+`--lang tr` to choose the output language.
 
-`cwb sample-config` ile üretilen dosyayı düzenleyin. Önemli alanlar:
+## Configuration
 
-| Alan | Açıklama |
+`cwb sample-config` writes a `build.json` you can edit:
+
+| Field | Meaning |
 |---|---|
-| `iso_in` / `out_iso` | Girdi ve çıktı ISO yolları (orijinal ISO değiştirilmez) |
-| `work_dir` | Büyük çalışma klasörü |
-| `edition_index` | İşlenecek edition (bkz. `cwb editions`) |
-| `keep_single_edition` | Yalnızca o edition'ı bırak (ISO küçülür) |
-| `apps_preset` / `remove_apps` | `"recommended"` ön ayarı ve/veya tek tek id'ler |
-| `telemetry_preset` / `telemetry` | Aynı mantık, gizlilik kataloğu |
-| `purge` | Kapatmakla kalmayıp silinecek öğeler, örn. `"sys.defender"` |
-| `updates_dir` | `.msu/.cab` paketleri klasörü (sökümden önce eklenir) |
-| `carlui_setup` | `CarlUI-Setup.exe` yolu |
-| `cleanup_resetbase` / `recompress` | WinSxS temizliği ve `"max"`/`"recovery"` sıkıştırma |
-| `unattend` | autounattend.xml seçenekleri (bypass'lar dahil) |
+| `iso_in`, `out_iso` | Source ISO and new ISO |
+| `work_dir` | Folder for the large temporary files |
+| `edition_index` | Edition to build, see `cwb editions` |
+| `keep_single_edition` | Keep only that edition, for a smaller ISO |
+| `apps_preset`, `remove_apps` | `"recommended"` and/or single ids from `cwb apps` |
+| `telemetry_preset`, `telemetry` | The same for `cwb telemetry` |
+| `purge` | Items to remove instead of only turning off, e.g. `"sys.defender"` |
+| `latest_update` | Download and add the latest cumulative update |
+| `updates_dir` | Folder with your own `.msu` / `.cab` files |
+| `carlui_setup` | Path to `CarlUI-Setup.exe` |
+| `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
+| `unattend` | Options for `autounattend.xml` |
 
-## Pipeline sırası
+## Limitations
 
-ISO mount/çıkar → edition seç → (tek edition) → WIM mount → sürüm tespiti →
-**güncelleme entegrasyonu (sökümden ÖNCE)** → uygulama/özellik kaldırma →
-registry/telemetri → CarlUI ekle → hive unload → temizlik (ResetBase) →
-unmount/commit → yeniden sıkıştır → autounattend → ISO üret → `plan.json`.
+- A full build with a real ISO has not been verified yet. Always try the new ISO in
+  a virtual machine first.
+- The update option stays on the same Windows version; it does not turn 10 into 11 or
+  23H2 into 24H2. Windows 10 stops at KB5066791, its last update without an ESU
+  subscription.
+- Updating Windows 11 24H2 or later needs a current DISM, from Windows itself or the
+  Windows ADK.
 
-Güncelleme neden önce? Bileşenler söküldükten sonra LCU kurulumu bozulabilir
-(bkz. araştırma notları, Bölüm 8.5).
+## Building from source
 
-## Kataloglar
-
-`catalogs/apps.json` ve `catalogs/telemetry.json` binary'ye gömülüdür; aynı adla
-`catalogs/` klasöründe bir dosya varsa o önceliklidir. Her öğe: `id`, `risk`
-(`safe`/`low`/`medium`/`high`/`never`), `appliesTo` (win10/win11/build), `actions`,
-`removeActions` (varsa öğe kapatılabildiği gibi kaldırılabilir de),
-`reversible`. `never` öğeler seçilemez (sistem için gerekli).
-
-## Durum / sınırlamalar
-
-- Non-admin komutlar (`editions`, `inspect`, `apps`, `telemetry`, `sample-config`)
-  ve `build --dry-run` test edildi. Tam `build` gerçek bir ISO + yönetici + ADK
-  ile denenmelidir; üretilen ISO **mutlaka bir sanal makinede** doğrulanmalıdır.
-- Statik "güncel mi?" tablosu (`winver.rs`) referanstır, eskiyebilir; kesin karar
-  için Microsoft release-health sayfası.
-- IMAPI2 fallback yalnızca UEFI içindir; BIOS+UEFI için ADK oscdimg gerekir.
-
-Ayrıntılar ve kaynaklar için araştırma notlarına bakın.
+```powershell
+cargo build --release
+```

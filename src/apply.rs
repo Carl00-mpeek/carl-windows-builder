@@ -4,6 +4,7 @@ use crate::catalog::{Action, Item, RegKind};
 use crate::dism::{self, AppxEntry};
 use crate::plan::{Report, Status};
 use crate::registry::{hive_from_str, OfflineHives};
+use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Result};
 use std::path::{Path, PathBuf};
@@ -52,7 +53,7 @@ impl<'a> Applier<'a> {
                 Ok(d) => details.push(d),
                 Err(e) => {
                     failed = true;
-                    details.push(format!("HATA: {e}"));
+                    details.push(tr!("HATA: {e}", "ERROR: {e}"));
                 }
             }
         }
@@ -72,13 +73,16 @@ impl<'a> Applier<'a> {
                 display_name_prefix,
             } => self.appx_remove(display_name_prefix),
             Action::CapabilityRemove { name } => {
-                let d = format!("capability kaldir: {name}");
+                let d = tr!("capability kaldir: {name}", "remove capability: {name}");
                 self.hives.unload_all()?;
                 if self.capabilities.is_none() {
                     self.capabilities = Some(dism::installed_capabilities(&self.mnt)?);
                 }
                 if !contains(&self.capabilities, name) {
-                    return Ok(format!("capability {name}: imajda yok (atlandi)"));
+                    return Ok(tr!(
+                        "capability {name}: imajda yok (atlandi)",
+                        "capability {name}: not in the image (skipped)"
+                    ));
                 }
                 if !self.dry_run {
                     dism::remove_capability(&self.mnt, name)?;
@@ -89,13 +93,19 @@ impl<'a> Applier<'a> {
                 name,
                 remove_payload,
             } => {
-                let d = format!("feature devre disi: {name} (payload sil={remove_payload})");
+                let d = tr!(
+                    "feature devre disi: {name} (payload sil={remove_payload})",
+                    "disable feature: {name} (remove payload={remove_payload})"
+                );
                 self.hives.unload_all()?;
                 if self.features.is_none() {
                     self.features = Some(dism::present_features(&self.mnt)?);
                 }
                 if !contains(&self.features, name) {
-                    return Ok(format!("feature {name}: imajda yok (atlandi)"));
+                    return Ok(tr!(
+                        "feature {name}: imajda yok (atlandi)",
+                        "feature {name}: not in the image (skipped)"
+                    ));
                 }
                 if !self.dry_run {
                     dism::disable_feature(&self.mnt, name, *remove_payload)?;
@@ -111,7 +121,10 @@ impl<'a> Applier<'a> {
             } => self.reg_set(hive, key, name, *kind, value),
             Action::RegDelete { hive, key, name } => {
                 let h = hive_from_str(hive)?;
-                let d = format!("reg sil: {hive}\\{key}\\{name}");
+                let d = tr!(
+                    "reg sil: {hive}\\{key}\\{name}",
+                    "delete reg: {hive}\\{key}\\{name}"
+                );
                 if !self.dry_run {
                     self.hives.delete_value(h, key, name)?;
                 }
@@ -119,17 +132,26 @@ impl<'a> Applier<'a> {
             }
             Action::RegDeleteKey { hive, key } => {
                 let h = hive_from_str(hive)?;
-                let d = format!("reg anahtar sil: {hive}\\{key}");
+                let d = tr!(
+                    "reg anahtar sil: {hive}\\{key}",
+                    "delete reg key: {hive}\\{key}"
+                );
                 if !self.dry_run {
                     self.hives.delete_key(h, key)?;
                 }
                 Ok(d)
             }
             Action::ServiceSet { service, start } => {
-                let d = format!("servis {service} Start={start}");
+                let d = tr!(
+                    "servis {service} Start={start}",
+                    "service {service} Start={start}"
+                );
                 // Olmayan servis icin yazmak bozuk bir servis kaydi yaratirdi.
                 if !self.hives.service_exists(service) {
-                    return Ok(format!("servis {service}: imajda yok (atlandi)"));
+                    return Ok(tr!(
+                        "servis {service}: imajda yok (atlandi)",
+                        "service {service}: not in the image (skipped)"
+                    ));
                 }
                 if !self.dry_run {
                     self.hives.set_service_start(service, *start)?;
@@ -138,12 +160,15 @@ impl<'a> Applier<'a> {
             }
             Action::ServiceDelete { service } => {
                 if !self.hives.service_exists(service) {
-                    return Ok(format!("servis {service}: imajda yok (atlandi)"));
+                    return Ok(tr!(
+                        "servis {service}: imajda yok (atlandi)",
+                        "service {service}: not in the image (skipped)"
+                    ));
                 }
                 if !self.dry_run {
                     self.hives.delete_service(service)?;
                 }
-                Ok(format!("servis sil: {service}"))
+                Ok(tr!("servis sil: {service}", "delete service: {service}"))
             }
             Action::TaskDelete { path } => self.task_delete(path),
             Action::FileDelete { path } => self.file_delete(path),
@@ -176,22 +201,30 @@ impl<'a> Applier<'a> {
         value: &serde_json::Value,
     ) -> Result<String> {
         let h = hive_from_str(hive)?;
-        let d = format!("reg yaz: {hive}\\{key}\\{name} = {value}");
+        let d = tr!(
+            "reg yaz: {hive}\\{key}\\{name} = {value}",
+            "set reg: {hive}\\{key}\\{name} = {value}"
+        );
         if self.dry_run {
             return Ok(d);
         }
         match kind {
             RegKind::Dword => {
-                let v = value
-                    .as_u64()
-                    .ok_or_else(|| anyhow!("DWORD degeri sayisal olmali: {value}"))?
-                    as u32;
+                let v = value.as_u64().ok_or_else(|| {
+                    anyhow!(tr!(
+                        "DWORD degeri sayisal olmali: {value}",
+                        "A DWORD value must be a number: {value}"
+                    ))
+                })? as u32;
                 self.hives.set_dword(h, key, name, v)?;
             }
             RegKind::Sz | RegKind::ExpandSz => {
-                let v = value
-                    .as_str()
-                    .ok_or_else(|| anyhow!("SZ degeri metin olmali: {value}"))?;
+                let v = value.as_str().ok_or_else(|| {
+                    anyhow!(tr!(
+                        "SZ degeri metin olmali: {value}",
+                        "An SZ value must be text: {value}"
+                    ))
+                })?;
                 self.hives.set_sz(h, key, name, v)?;
             }
         }
@@ -214,9 +247,16 @@ impl<'a> Applier<'a> {
             .collect();
 
         if matches.is_empty() {
-            return Ok(format!("appx {prefix}: imajda yok (atlandi)"));
+            return Ok(tr!(
+                "appx {prefix}: imajda yok (atlandi)",
+                "appx {prefix}: not in the image (skipped)"
+            ));
         }
-        let d = format!("appx kaldir: {prefix} -> {} paket", matches.len());
+        let d = tr!(
+            "appx kaldir: {prefix} -> {} paket",
+            "remove appx: {prefix} -> {} package(s)",
+            matches.len()
+        );
         if !self.dry_run {
             self.hives.unload_all()?;
             for pkg in &matches {
@@ -232,7 +272,7 @@ impl<'a> Applier<'a> {
         let rel = task_path.trim_start_matches('\\');
         let tree_key =
             format!(r"Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\{rel}");
-        let d = format!("gorev sil: {task_path}");
+        let d = tr!("gorev sil: {task_path}", "delete task: {task_path}");
         if self.dry_run {
             return Ok(d);
         }
@@ -266,12 +306,12 @@ impl<'a> Applier<'a> {
     /// Imaj icindeki bir dosya ya da klasoru siler (takeown/icacls ile). GERI ALINAMAZ.
     fn file_delete(&mut self, rel_path: &str) -> Result<String> {
         let full = self.mnt.join(rel_path.replace('\\', "/"));
-        let d = format!("dosya sil: {rel_path}");
+        let d = tr!("dosya sil: {rel_path}", "delete file: {rel_path}");
         if self.dry_run {
             return Ok(d);
         }
         if !full.exists() {
-            return Ok(format!("{d} (yok, atlandi)"));
+            return Ok(tr!("{d} (yok, atlandi)", "{d} (missing, skipped)"));
         }
         let full_s = full.to_string_lossy().to_string();
         let mut own = vec!["/f", &full_s, "/a"];
@@ -287,7 +327,12 @@ impl<'a> Applier<'a> {
         } else {
             std::fs::remove_file(&full)
         };
-        removed.map_err(|e| anyhow!("Silinemedi ({rel_path}): {e}"))?;
+        removed.map_err(|e| {
+            anyhow!(tr!(
+                "Silinemedi ({rel_path}): {e}",
+                "Could not delete ({rel_path}): {e}"
+            ))
+        })?;
         Ok(d)
     }
 }

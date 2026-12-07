@@ -1,10 +1,11 @@
 //! Guncelleme (SSU/LCU/.NET CU) entegrasyonu. SOKUMDEN ONCE calistirilir.
 //!
-//! Not: Paketleri kullanici saglar (arac hicbir sey indirmez). SSU, LCU'dan
+//! Not: Bu klasordeki paketleri kullanici saglar (indirme: latest.rs). SSU, LCU'dan
 //! once uygulanmali; Win11 24H2+ checkpoint CU'larda hedef ve onceki
 //! checkpoint .msu'lari ayni klasorde olmalidir.
 
 use crate::dism;
+use crate::tr;
 use crate::util;
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -16,7 +17,13 @@ pub fn integrate_dir(mnt: &Path, updates_dir: &Path, scratch: &Path) -> Result<u
         return Ok(0);
     }
     let mut packages: Vec<std::path::PathBuf> = std::fs::read_dir(updates_dir)
-        .with_context(|| format!("Guncelleme klasoru okunamadi: {}", updates_dir.display()))?
+        .with_context(|| {
+            tr!(
+                "Guncelleme klasoru okunamadi: {}",
+                "Could not read the updates folder: {}",
+                updates_dir.display()
+            )
+        })?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
             let ext = p
@@ -41,8 +48,9 @@ pub fn integrate_dir(mnt: &Path, updates_dir: &Path, scratch: &Path) -> Result<u
 
     let mut count = 0;
     for pkg in &packages {
-        util::step(&format!(
+        util::step(&tr!(
             "Guncelleme ekleniyor: {}",
+            "Adding update: {}",
             pkg.file_name().unwrap_or_default().to_string_lossy()
         ));
         dism::add_package(mnt, pkg, scratch)?;

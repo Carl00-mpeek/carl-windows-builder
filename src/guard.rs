@@ -6,6 +6,7 @@
 //! klasorune elle konan kataloglar da ayni denetimden gecer.
 
 use crate::catalog::{Action, Catalog};
+use crate::tr;
 
 /// Kaydi tamamen silinebilen servisler. Digerleri en fazla kapatilabilir:
 /// orn. wuauserv silinirse Store ve istege bagli bilesenler bir daha kurulamaz,
@@ -186,18 +187,30 @@ pub fn danger(action: &Action) -> Option<String> {
 
 fn describe(action: &Action) -> String {
     match action {
-        Action::ServiceDelete { service } => format!("{service} servisini silmek"),
-        Action::ServiceSet { service, .. } => format!("{service} servisini kapatmak"),
+        Action::ServiceDelete { service } => tr!(
+            "{service} servisini silmek",
+            "deleting the {service} service"
+        ),
+        Action::ServiceSet { service, .. } => tr!(
+            "{service} servisini kapatmak",
+            "turning off the {service} service"
+        ),
         Action::AppxRemove {
             display_name_prefix: name,
         }
         | Action::CapabilityRemove { name }
-        | Action::FeatureDisable { name, .. } => format!("{name} bileşenini kaldırmak"),
-        Action::TaskDelete { path } => format!("{path} görevini silmek"),
-        Action::FileDelete { path } => format!("{path} yolunu silmek"),
+        | Action::FeatureDisable { name, .. } => tr!(
+            "{name} bileşenini kaldırmak",
+            "removing the {name} component"
+        ),
+        Action::TaskDelete { path } => tr!("{path} görevini silmek", "deleting the {path} task"),
+        Action::FileDelete { path } => tr!("{path} yolunu silmek", "deleting {path}"),
         Action::RegSet { key, .. }
         | Action::RegDelete { key, .. }
-        | Action::RegDeleteKey { key, .. } => format!("{key} kaydını değiştirmek"),
+        | Action::RegDeleteKey { key, .. } => tr!(
+            "{key} kaydını değiştirmek",
+            "changing the {key} registry key"
+        ),
         Action::Deprovision {
             package_family_name,
         } => package_family_name.clone(),
