@@ -8,7 +8,7 @@ Stok bir Windows 10/11 ISO'sundan özelleştirilmiş, önyüklenebilir bir ISO �
 kalıp neyin gideceğini pencereden ya da komut satırından seçersiniz. Rust ile yazılmıştır,
 Windows'la gelen DISM araçlarını kullanır ve orijinal ISO'yu değiştirmez.
 
-![Her uygulama için bir anahtar bulunan Uygulamalar sayfası](assets/screenshot-tr.png)
+![Uygulamalar sayfası: iki hazır seçenek ve her uygulama için bir anahtar](assets/screenshot-tr.png)
 
 ## İndirme
 
@@ -28,19 +28,19 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 - İki hazır seçenek: **CarlUI Recommend** ve **CarlUI Performance**, bkz. [Hazır seçenekler](#hazır-seçenekler)
 - Telemetriyi Microsoft'un belgelediği ayarlarla kapatır
 - İsterseniz Windows Update, Defender ve OneDrive'ı kapatır ya da kaldırır, Edge'i
-  kaldırır. Önerilen seçim bunların hiçbirine dokunmaz
+  kaldırır. **Önerilen** düğmesi bunların hiçbirine dokunmaz, iki hazır seçenek dokunur
 - ISO'ya uygun Windows güncellemelerini listeler, seçtiğinizi Microsoft'tan indirir ve
   başka hiçbir şey değişmeden önce ekler
 - Bir klasördeki kendi `.msu` / `.cab` güncellemelerinizi ekler
-- [CarlUI](https://github.com/Carl00-mpeek/CarlUI)'ın son sürümünü indirir ve ilk açılışta kurar.
+- [CarlUI](https://github.com/Carl00-mpeek/CarlUI)'nin son sürümünü indirir ve ilk açılışta kurar.
   Varsayılan olarak açıktır, **Kurulum** sayfasından kapatabilirsiniz
 - **CarlUI - Performance** güç planını ekler ve ilk açılışta etkinleştirir
 - ISLC'yi Wagnardsoft'tan indirir, ilk açılışta kurar, başlangıçta çalıştırır ve bilgisayarın
   RAM'ine göre ayarlar
 - Gerektiğinde yeni masaüstüne dosya koyar, bkz. [Yeni masaüstündeki dosyalar](#yeni-masaüstündeki-dosyalar)
 - Yeni Windows için bir ayar uygulaması olan **CarlUI Tools**'u ekler, bkz. [CarlUI Tools](#carlui-tools)
-- `autounattend.xml` yazar: sürüm, dil, yerel hesap, isteğe bağlı olarak Windows 11
-  donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
+- Windows'u otomatik kurar (`autounattend.xml`): sürüm, dil, klavye ve bölge, yerel hesap,
+  isteğe bağlı olarak Windows 11 donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
 - İmajı temizler ve yeniden sıkıştırır
 - Deneme: yeni ISO üretmeden neyin değişeceğini raporlar
 
@@ -64,7 +64,8 @@ lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.
 2. **Kaynak** sayfasında ISO'yu seçin, **ISO'yu oku**'ya basın ve sürümü seçin.
 3. İsteğe bağlı: ISO için bulunan güncellemelerden birini seçip **İndir ve ISO'ya ekle**'ye
    basın. Güncel ISO orijinalin yanına kaydedilir ve otomatik olarak yeniden okunur.
-4. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
+4. **Uygulamalar** sayfasında isterseniz bir [hazır seçenek](#hazır-seçenekler) seçin. Sonra
+   **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
 5. **Oluştur** sayfasında seçimlerinizin özetine bakın. Önce **Deneme yap**'a, sonra
    **ISO oluştur**'a basın. İşlem, kullanılan üçüncü taraf yazılımların lisans koşullarını kabul edince başlar.
 
@@ -72,9 +73,73 @@ lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.
 güncellenmiş ISO üzerinde yapın. Sonuç daha temiz olur, çünkü sonradan eklenen bir
 güncelleme kaldırdığınız uygulamaları ve ayarları geri getirebilir.
 
-Dil (Türkçe / English) sol alttan değişir.
+Dil (Türkçe / English) sol alttan değişir. **Profili kaydet** seçimlerinizi sonraki sefer için
+saklar.
 
-Komut satırında:
+Yeni ISO kendi kullanımınız içindir. Windows ve başka üçüncü taraf yazılımlar içerdiği için
+dağıtmayın.
+
+![Kurulum sayfası: dil, klavye ve bölge, CarlUI](assets/setup-tr.png)
+
+## Hazır seçenekler
+
+İkisi de **Uygulamalar** sayfasının başındadır. Hazır seçenek yalnızca başlangıçtır: uygulayın,
+sonra istediğiniz öğeyi açıp kapatın.
+
+| | CarlUI Recommend | CarlUI Performance |
+|---|---|---|
+| Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | Kaldırılır |
+| Windows Update | Kapalı | Kapalı |
+| Defender | Açık | Kapalı |
+| OneDrive | Açık | Kapalı |
+| Telemetri | Hepsi kapalı | Hepsi kapalı |
+| CarlUI'nin son sürümü | Eklenir | Eklenir |
+| CarlUI - Performance güç planı ve ISLC | Eklenmez | Eklenir |
+
+CarlUI, güç planı ve ISLC otomatik kurulum ayarlarıyla (`autounattend.xml`) kurulur; bu yüzden
+hazır seçenekler bu ayarları açar. Windows dili ISO'nun içindeki dillerden seçilir, klavye
+ve bölge ayrıca seçilebilir. Windows kurulumunun Wi-Fi ve çevrimiçi hesap sayfaları gizlenir.
+
+Windows Update kapalıyken yeni Windows güvenlik güncellemesi almaz, Defender kapalıyken virüs
+koruması olmaz.
+
+## Yeni masaüstündeki dosyalar
+
+| Dosya | Ne zaman konur | Ne yapar |
+|---|---|---|
+| `Tarayıcı indir.bat` | Edge kaldırılınca | Firefox, Chrome, Brave, Opera, Opera GX ya da Vivaldi'yi üreticisinden indirir, imzasını denetler ve kurulumu başlatır |
+| `Update ve Defender'ı aç.bat` | Windows Update ya da Defender kapatılınca | Bunları geri açar |
+| `ISLC ayarlarını yap.bat` | ISLC eklenince | Önerilen ISLC ayarlarını bilgisayarın RAM'ine göre yeniden yapar |
+| `CarlUI Tools.exe` | Microsoft Store kaldırılınca ya da siz açınca | Bkz. [CarlUI Tools](#carlui-tools) |
+
+Yalnızca Windows'la gelen araçları kullanırlar, winget gerekmez. ISO'ya tarayıcı konmaz.
+
+## CarlUI Tools
+
+`cwb.exe`nin ayar uygulaması olarak açılan bir kopyasıdır, yönetici izni ister.
+
+| Sayfa | Ne yapar |
+|---|---|
+| Bellek bütünlüğü | Bellek bütünlüğünü (HVCI) açıp kapatır. Riot Vanguard isteyebilir. Secure Boot, TPM ve sanallaştırma durumunu da gösterir. Yeniden başlatmak gerekir |
+| Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
+| Store uygulamaları | Ücretsiz Microsoft Store uygulamalarını Store olmadan, listeden ya da bağlantıyla indirip kurar. Store'un kendisi de listededir |
+
+Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
+
+## Önerilen ISLC ayarları
+
+cwb bunları otomatik yapar. Sonradan ISLC penceresinden değiştirebilirsiniz.
+
+| Ayar | Değer |
+|---|---|
+| Bekleme listesi sınırı | 1024 MB |
+| Boş bellek sınırı | RAM'in yarısı: 8 GB için yaklaşık 4096 MB, 16 GB için 8192 MB, 32 GB için 16384 MB |
+| Zamanlayıcı çözünürlüğü | 0,5 ms |
+| Denetleme aralığı | 1000 ms |
+
+Takılma görürseniz ya da oyunlar yavaş yüklenirse boş bellek sınırını düşürün, örneğin 1024 MB yapın.
+
+## Komut satırı
 
 ```powershell
 cwb editions --iso C:\ISO\Win11.iso
@@ -92,10 +157,9 @@ cwb tools
 ettiğiniz anlamına gelir, bkz. [THIRD-PARTY.md](THIRD-PARTY.md). Olmadan yalnızca deneme yapılabilir.
 
 `cwb cleanup`, yarım kalan bir işlemden kalan bağlamaları temizler. `cwb tools`, CarlUI Tools'u
-bu bilgisayarda açar. Çıktı dilini
-`--lang tr` ya da `--lang en` ile seçebilirsiniz.
+bu bilgisayarda açar. Çıktı dilini `--lang tr` ya da `--lang en` ile seçebilirsiniz.
 
-## Yapılandırma
+### Yapılandırma
 
 `cwb sample-config`, düzenleyebileceğiniz bir `build.json` yazar:
 
@@ -111,7 +175,7 @@ bu bilgisayarda açar. Çıktı dilini
 | `latest_update` | Son toplu güncellemeyi indirip ekler |
 | `update_kb` | `latest_update` ile: en yenisi yerine bu güncellemeyi ekler, örn. `"KB5066791"` |
 | `updates_dir` | Kendi `.msu` / `.cab` dosyalarınızın klasörü |
-| `carlui` | CarlUI'ın son sürümünü indirip ekler. `unattend` gerekir |
+| `carlui` | CarlUI'nin son sürümünü indirip ekler. `unattend` gerekir |
 | `carlui_setup` | İndirmek yerine kullanılacak kendi `CarlUI-Setup.exe` dosyanızın yolu. `unattend` gerekir |
 | `power_plan` | CarlUI - Performance güç planını ekler. `unattend` gerekir |
 | `islc` | ISLC'yi indirip ekler. `unattend` gerekir |
@@ -119,67 +183,9 @@ bu bilgisayarda açar. Çıktı dilini
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
 | `unattend` | `autounattend.xml` seçenekleri |
 
-### Hazır seçenekler
-
-İkisi de **Uygulamalar** sayfasının başındadır. Hazır seçenek yalnızca başlangıçtır: uygulayın,
-sonra istediğiniz öğeyi açıp kapatın.
-
-| | CarlUI Recommend | CarlUI Performance |
-|---|---|---|
-| Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | Kaldırılır |
-| Windows Update | Kapalı | Kapalı |
-| Defender | Açık | Kapalı |
-| OneDrive | Açık | Kapalı |
-| Telemetri | Hepsi kapalı | Hepsi kapalı |
-| CarlUI'ın son sürümü | Eklenir | Eklenir |
-| CarlUI - Performance güç planı ve ISLC | Eklenmez | Eklenir |
-
-CarlUI, güç planı ve ISLC otomatik kurulum ayarlarıyla (`autounattend.xml`) kurulur; bu yüzden
-hazır seçenekler bu ayarları açar. Windows dili ISO'nun içindeki dillerden seçilir, klavye
-ve bölge ayrıca seçilebilir. Windows kurulumunun Wi-Fi ve çevrimiçi hesap sayfaları gizlenir.
-
 `build.json` içinde hazır seçenekler yalnızca uygulama ve sistem öğelerini kapsar; `carlui`,
 `power_plan`, `islc` ve `unattend` alanlarını ayrıca ayarlayın. `unattend.locale` ISO'nun diliyle
 aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farklı bir klavye ve bölge ayarlar.
-
-Windows Update kapalıyken yeni Windows güvenlik güncellemesi almaz, Defender kapalıyken virüs
-koruması olmaz.
-
-### Yeni masaüstündeki dosyalar
-
-| Dosya | Ne zaman konur | Ne yapar |
-|---|---|---|
-| `Tarayıcı indir.bat` | Edge kaldırılınca | Firefox, Chrome, Brave, Opera, Opera GX ya da Vivaldi'yi üreticisinden indirir, imzasını denetler ve kurulumu başlatır |
-| `Update ve Defender'ı aç.bat` | Windows Update ya da Defender kapatılınca | Bunları geri açar |
-| `ISLC ayarlarını yap.bat` | ISLC eklenince | Önerilen ISLC ayarlarını bilgisayarın RAM'ine göre yeniden yapar |
-| `CarlUI Tools.exe` | Microsoft Store kaldırılınca ya da siz açınca | Bkz. [CarlUI Tools](#carlui-tools) |
-
-Yalnızca Windows'la gelen araçları kullanırlar, winget gerekmez. ISO'ya tarayıcı konmaz.
-
-### CarlUI Tools
-
-`cwb.exe`nin ayar uygulaması olarak açılan bir kopyasıdır, yönetici izni ister.
-
-| Sayfa | Ne yapar |
-|---|---|
-| Bellek bütünlüğü | Bellek bütünlüğünü (HVCI) açıp kapatır. Riot Vanguard isteyebilir. Secure Boot, TPM ve sanallaştırma durumunu da gösterir. Yeniden başlatmak gerekir |
-| Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
-| Store uygulamaları | Ücretsiz Microsoft Store uygulamalarını Store olmadan, listeden ya da bağlantıyla indirip kurar. Store'un kendisi de listededir |
-
-Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
-
-### Önerilen ISLC ayarları
-
-cwb bunları otomatik yapar. Sonradan ISLC penceresinden değiştirebilirsiniz.
-
-| Ayar | Değer |
-|---|---|
-| Bekleme listesi sınırı | 1024 MB |
-| Boş bellek sınırı | RAM'in yarısı: 8 GB için yaklaşık 4096 MB, 16 GB için 8192 MB, 32 GB için 16384 MB |
-| Zamanlayıcı çözünürlüğü | 0,5 ms |
-| Denetleme aralığı | 1000 ms |
-
-Takılma görürseniz ya da oyunlar yavaş yüklenirse boş bellek sınırını düşürün, örneğin 1024 MB yapın.
 
 ## Sınırlamalar
 

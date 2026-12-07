@@ -8,7 +8,7 @@ Builds a customized, bootable ISO from a stock Windows 10/11 ISO. Choose what st
 and what goes in a window, or use the command line. It is written in Rust, drives
 the DISM tools that come with Windows, and does not change the original ISO.
 
-![The Apps page, with a switch for each app](assets/screenshot-en.png)
+![The Apps page: two presets, then a switch for each app](assets/screenshot-en.png)
 
 ## Download
 
@@ -29,7 +29,7 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 - Two presets: **CarlUI Recommend** and **CarlUI Performance**, see [Presets](#presets)
 - Turns off telemetry, using the settings Microsoft documents
 - Optionally turns off or removes Windows Update, Defender and OneDrive, and removes
-  Edge. The recommended selection does not touch any of these
+  Edge. The **Recommended** button does not touch any of these; the two presets do
 - Lists the Windows updates that fit the ISO, downloads the one you pick from Microsoft
   and adds it before anything else is changed
 - Adds your own `.msu` / `.cab` updates from a folder
@@ -40,8 +40,9 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
   up for the RAM of the PC
 - Puts files on the new desktop when they are needed, see [Files on the new desktop](#files-on-the-new-desktop)
 - Adds **CarlUI Tools**, a settings app for the new Windows, see [CarlUI Tools](#carlui-tools)
-- Writes `autounattend.xml`: edition, language, local account, and optional skipping
-  of the Windows 11 hardware check and the Microsoft account requirement
+- Sets up Windows automatically (`autounattend.xml`): edition, language, keyboard and region,
+  local account, and optional skipping of the Windows 11 hardware check and the Microsoft
+  account requirement
 - Cleans up and recompresses the image
 - Dry run: reports what would change without creating an ISO
 
@@ -66,7 +67,8 @@ download separately, where it comes from and its license, and the libraries in `
 2. On **Source**, choose the ISO, press **Read ISO** and pick the edition.
 3. Optional: pick one of the updates found for the ISO and press **Download and add to
    ISO**. The updated ISO is saved next to the original and read again automatically.
-4. On **Apps**, **System** and **Setup**, turn items on and off.
+4. On **Apps**, choose a [preset](#presets) if you like. Then turn items on and off on **Apps**,
+   **System** and **Setup**.
 5. On **Build**, check the summary of your choices. Press **Dry run** first, then
    **Build ISO**. The build starts after you accept the license terms of the third-party software it uses.
 
@@ -74,9 +76,74 @@ download separately, where it comes from and its license, and the libraries in `
 changes on the updated ISO. This gives a cleaner result, because an update added later can
 bring back apps and settings you removed.
 
-The language (Türkçe / English) is at the bottom left.
+The language (Türkçe / English) is at the bottom left. **Save profile** keeps your choices for
+next time.
 
-On the command line:
+The new ISO is for your own use. It contains Windows and other third-party software, so do not
+distribute it.
+
+![The Setup page: language, keyboard and region, and CarlUI](assets/setup-en.png)
+
+## Presets
+
+Both are at the top of the **Apps** page. A preset is only a starting point: apply it, then
+turn any item on or off.
+
+| | CarlUI Recommend | CarlUI Performance |
+|---|---|---|
+| Apps in the list, including Edge, the Store and Xbox | Removed | Removed |
+| Windows Update | Off | Off |
+| Defender | On | Off |
+| OneDrive | On | Off |
+| Telemetry | All items off | All items off |
+| CarlUI, latest release | Added | Added |
+| CarlUI - Performance power plan and ISLC | Not added | Added |
+
+CarlUI, the power plan and ISLC are installed through the automatic setup options
+(`autounattend.xml`), so the presets turn those on. The Windows language is one
+that the ISO contains; the keyboard and region can be chosen separately. The Wi-Fi
+and online account pages of Windows setup are hidden.
+
+Without Windows Update the new Windows gets no security updates, and without Defender it has no
+virus protection.
+
+## Files on the new desktop
+
+| File | Added when | What it does |
+|---|---|---|
+| `Download a browser.bat` | Edge is removed | Downloads Firefox, Chrome, Brave, Opera, Opera GX or Vivaldi from its maker, checks the signature and starts the installer |
+| `Turn on Update and Defender.bat` | Windows Update or Defender is turned off | Turns them back on |
+| `Set up ISLC.bat` | ISLC is added | Restores the recommended ISLC settings for the RAM of the PC |
+| `CarlUI Tools.exe` | The Microsoft Store is removed, or you turn it on | See [CarlUI Tools](#carlui-tools) |
+
+They use only tools that come with Windows; winget is not needed. No browser is included in the ISO.
+
+## CarlUI Tools
+
+A copy of `cwb.exe` that opens as a settings app and needs administrator rights.
+
+| Page | What it does |
+|---|---|
+| Memory integrity | Turns memory integrity (HVCI) on and off. Riot Vanguard may ask for it. Also shows Secure Boot, TPM and virtualization. A restart is needed |
+| Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
+| Store apps | Downloads and installs free Microsoft Store apps without the Store, from a list or by link. The Store itself is in the list |
+
+If Windows Update is off, it is turned on while Store apps are being installed and then off again.
+
+## Recommended ISLC settings
+
+cwb sets these automatically. You can change them later in the ISLC window.
+
+| Setting | Value |
+|---|---|
+| Standby list limit | 1024 MB |
+| Free memory limit | Half of the RAM: about 4096 MB for 8 GB, 8192 MB for 16 GB, 16384 MB for 32 GB |
+| Timer resolution | 0.5 ms |
+| Polling rate | 1000 ms |
+
+If you see stutter or games load slowly, lower the free memory limit, for example to 1024 MB.
+
+## Command line
 
 ```powershell
 cwb editions --iso C:\ISO\Win11.iso
@@ -94,10 +161,9 @@ cwb tools
 software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run is possible.
 
 `cwb cleanup` clears mounts left behind by an interrupted build. `cwb tools` opens CarlUI Tools
-on this PC. Add `--lang en` or
-`--lang tr` to choose the output language.
+on this PC. Add `--lang en` or `--lang tr` to choose the output language.
 
-## Configuration
+### Configuration
 
 `cwb sample-config` writes a `build.json` you can edit:
 
@@ -121,68 +187,9 @@ on this PC. Add `--lang en` or
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |
 
-### Presets
-
-Both are at the top of the **Apps** page. A preset is only a starting point: apply it, then
-turn any item on or off.
-
-| | CarlUI Recommend | CarlUI Performance |
-|---|---|---|
-| Apps in the list, including Edge, the Store and Xbox | Removed | Removed |
-| Windows Update | Off | Off |
-| Defender | On | Off |
-| OneDrive | On | Off |
-| Telemetry | All items off | All items off |
-| CarlUI, latest release | Added | Added |
-| CarlUI - Performance power plan and ISLC | Not added | Added |
-
-CarlUI, the power plan and ISLC are installed through the automatic setup options
-(`autounattend.xml`), so the presets turn those on. The Windows language is one
-that the ISO contains; the keyboard and region can be chosen separately. The Wi-Fi
-and online account pages of Windows setup are hidden.
-
 In `build.json` the presets cover apps and system items only; set `carlui`, `power_plan`, `islc`
 and `unattend` yourself, with `unattend.locale` matching the ISO.
 `unattend.region` (optional, such as `tr-TR`) sets a different keyboard and region.
-
-Without Windows Update the new Windows gets no security updates, and without Defender it has no
-virus protection.
-
-### Files on the new desktop
-
-| File | Added when | What it does |
-|---|---|---|
-| `Download a browser.bat` | Edge is removed | Downloads Firefox, Chrome, Brave, Opera, Opera GX or Vivaldi from its maker, checks the signature and starts the installer |
-| `Turn on Update and Defender.bat` | Windows Update or Defender is turned off | Turns them back on |
-| `Set up ISLC.bat` | ISLC is added | Restores the recommended ISLC settings for the RAM of the PC |
-| `CarlUI Tools.exe` | The Microsoft Store is removed, or you turn it on | See [CarlUI Tools](#carlui-tools) |
-
-They use only tools that come with Windows; winget is not needed. No browser is included in the ISO.
-
-### CarlUI Tools
-
-A copy of `cwb.exe` that opens as a settings app and needs administrator rights.
-
-| Page | What it does |
-|---|---|
-| Memory integrity | Turns memory integrity (HVCI) on and off. Riot Vanguard may ask for it. Also shows Secure Boot, TPM and virtualization. A restart is needed |
-| Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
-| Store apps | Downloads and installs free Microsoft Store apps without the Store, from a list or by link. The Store itself is in the list |
-
-If Windows Update is off, it is turned on while Store apps are being installed and then off again.
-
-### Recommended ISLC settings
-
-cwb sets these automatically. You can change them later in the ISLC window.
-
-| Setting | Value |
-|---|---|
-| Standby list limit | 1024 MB |
-| Free memory limit | Half of the RAM: about 4096 MB for 8 GB, 8192 MB for 16 GB, 16384 MB for 32 GB |
-| Timer resolution | 0.5 ms |
-| Polling rate | 1000 ms |
-
-If you see stutter or games load slowly, lower the free memory limit, for example to 1024 MB.
 
 ## Limitations
 
