@@ -83,7 +83,6 @@ const VITAL_APPX: &[&str] = &[
     "Microsoft.NET.Native",
     "Microsoft.SecHealthUI",
     "Microsoft.Services.Store.Engagement",
-    "Microsoft.StorePurchaseApp",
     "Microsoft.UI.Xaml",
     "Microsoft.VCLibs",
     "Microsoft.VP9VideoExtensions",
@@ -92,9 +91,6 @@ const VITAL_APPX: &[&str] = &[
     "Microsoft.WindowsAppRuntime",
     "Microsoft.Windows.ShellExperienceHost",
     "Microsoft.Windows.StartMenuExperienceHost",
-    "Microsoft.WindowsStore",
-    "Microsoft.Xbox.TCUI",
-    "Microsoft.XboxIdentityProvider",
     "MicrosoftWindows.Client.CBS",
     "MicrosoftWindows.Client.Core",
 ];

@@ -25,17 +25,21 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 
 ## What it does
 
-- Removes apps and optional features you pick from a list
+- Removes apps and optional features you pick from a list, including the Microsoft Store and Xbox
+- Two presets: **CarlUI Recommend** and **CarlUI Performance**, see [Presets](#presets)
 - Turns off telemetry, using the settings Microsoft documents
 - Optionally turns off or removes Windows Update, Defender and OneDrive, and removes
   Edge. The recommended selection does not touch any of these
 - Lists the Windows updates that fit the ISO, downloads the one you pick from Microsoft
   and adds it before anything else is changed
 - Adds your own `.msu` / `.cab` updates from a folder
-- Adds CarlUI and installs it at first sign-in
+- Downloads the latest [CarlUI](https://github.com/Carl00-mpeek/CarlUI) and installs it at first
+  sign-in. On by default; you can turn it off on the **Setup** page
 - Adds the **CarlUI - Performance** power plan and turns it on at first sign-in
 - Downloads ISLC from Wagnardsoft, installs it at first sign-in, runs it at startup and sets it
   up for the RAM of the PC
+- Puts files on the new desktop when they are needed, see [Files on the new desktop](#files-on-the-new-desktop)
+- Adds **CarlUI Tools**, a settings app for the new Windows, see [CarlUI Tools](#carlui-tools)
 - Writes `autounattend.xml`: edition, language, local account, and optional skipping
   of the Windows 11 hardware check and the Microsoft account requirement
 - Cleans up and recompresses the image
@@ -63,8 +67,8 @@ download separately, where it comes from and its license, and the libraries in `
 3. Optional: pick one of the updates found for the ISO and press **Download and add to
    ISO**. The updated ISO is saved next to the original and read again automatically.
 4. On **Apps**, **System** and **Setup**, turn items on and off.
-5. On **Build**, press **Dry run** first, then **Build ISO**. The build starts after
-   you accept the license terms of the third-party software it uses.
+5. On **Build**, check the summary of your choices. Press **Dry run** first, then
+   **Build ISO**. The build starts after you accept the license terms of the third-party software it uses.
 
 **Recommended order:** if you want to update the ISO, do step 3 first and make your other
 changes on the updated ISO. This gives a cleaner result, because an update added later can
@@ -83,12 +87,14 @@ cwb sample-config --out build.json
 cwb build --config build.json --dry-run
 cwb build --config build.json --accept-licenses
 cwb cleanup
+cwb tools
 ```
 
 `--accept-licenses` means that you have read and accept the license terms of the third-party
 software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run is possible.
 
-`cwb cleanup` clears mounts left behind by an interrupted build. Add `--lang en` or
+`cwb cleanup` clears mounts left behind by an interrupted build. `cwb tools` opens CarlUI Tools
+on this PC. Add `--lang en` or
 `--lang tr` to choose the output language.
 
 ## Configuration
@@ -101,17 +107,69 @@ software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run i
 | `work_dir` | Folder for the large temporary files |
 | `edition_index` | Edition to build, see `cwb editions` |
 | `keep_single_edition` | Keep only that edition, for a smaller ISO |
-| `apps_preset`, `remove_apps` | `"recommended"` and/or single ids from `cwb apps` |
+| `apps_preset`, `remove_apps` | `"recommended"`, `"carlui-recommend"` or `"carlui-performance"`, and/or single ids from `cwb apps` |
 | `telemetry_preset`, `telemetry` | The same for `cwb telemetry` |
 | `purge` | Items to remove instead of only turning off, e.g. `"sys.defender"` |
 | `latest_update` | Download and add the latest cumulative update |
 | `update_kb` | With `latest_update`: add this update instead of the latest, e.g. `"KB5066791"` |
 | `updates_dir` | Folder with your own `.msu` / `.cab` files |
-| `carlui_setup` | Path to `CarlUI-Setup.exe` |
+| `carlui` | Download and add the latest CarlUI. Needs `unattend` |
+| `carlui_setup` | Path to your own `CarlUI-Setup.exe`, used instead of downloading. Needs `unattend` |
 | `power_plan` | Add the CarlUI - Performance power plan. Needs `unattend` |
 | `islc` | Download and add ISLC. Needs `unattend` |
+| `tools` | Put CarlUI Tools on the new desktop. Always added when the Store is removed |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |
+
+### Presets
+
+Both are at the top of the **Apps** page. A preset is only a starting point: apply it, then
+turn any item on or off.
+
+| | CarlUI Recommend | CarlUI Performance |
+|---|---|---|
+| Apps in the list, including Edge, the Store and Xbox | Removed | Removed |
+| Windows Update | Off | Off |
+| Defender | On | Off |
+| OneDrive | On | Off |
+| Telemetry | All items off | All items off |
+| CarlUI, latest release | Added | Added |
+| CarlUI - Performance power plan and ISLC | Not added | Added |
+
+CarlUI, the power plan and ISLC are installed through the automatic setup options
+(`autounattend.xml`), so the presets turn those on. The Windows language is one
+that the ISO contains; the keyboard and region can be chosen separately. The Wi-Fi
+and online account pages of Windows setup are hidden.
+
+In `build.json` the presets cover apps and system items only; set `carlui`, `power_plan`, `islc`
+and `unattend` yourself, with `unattend.locale` matching the ISO.
+`unattend.region` (optional, such as `tr-TR`) sets a different keyboard and region.
+
+Without Windows Update the new Windows gets no security updates, and without Defender it has no
+virus protection.
+
+### Files on the new desktop
+
+| File | Added when | What it does |
+|---|---|---|
+| `Download a browser.bat` | Edge is removed | Downloads Firefox, Chrome, Brave, Opera, Opera GX or Vivaldi from its maker, checks the signature and starts the installer |
+| `Turn on Update and Defender.bat` | Windows Update or Defender is turned off | Turns them back on |
+| `Set up ISLC.bat` | ISLC is added | Restores the recommended ISLC settings for the RAM of the PC |
+| `CarlUI Tools.exe` | The Microsoft Store is removed, or you turn it on | See [CarlUI Tools](#carlui-tools) |
+
+They use only tools that come with Windows; winget is not needed. No browser is included in the ISO.
+
+### CarlUI Tools
+
+A copy of `cwb.exe` that opens as a settings app and needs administrator rights.
+
+| Page | What it does |
+|---|---|
+| Memory integrity | Turns memory integrity (HVCI) on and off. Riot Vanguard may ask for it. Also shows Secure Boot, TPM and virtualization. A restart is needed |
+| Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
+| Store apps | Downloads and installs free Microsoft Store apps without the Store, from a list or by link. The Store itself is in the list |
+
+If Windows Update is off, it is turned on while Store apps are being installed and then off again.
 
 ### Recommended ISLC settings
 
@@ -128,9 +186,23 @@ If you see stutter or games load slowly, lower the free memory limit, for exampl
 
 ## Limitations
 
-- A full build with a real ISO has not been verified yet. Always try the new ISO in
-  a virtual machine first.
+- A full build was checked with a Windows 10 22H2 ISO. Installing Windows from the new ISO, and
+  a full build with a Windows 11 ISO, have not been tried yet. Always try the new ISO in a virtual
+  machine first.
 - CarlUI - Performance uses more electricity while plugged in. On battery it works like Balanced.
+- Installing Store apps with CarlUI Tools has not been tested yet on a Windows without the Store,
+  so the Store may not come back once it is removed. It uses the install service of Windows, which
+  Microsoft reserves for its own apps and may change. Paid apps and desktop programs listed in the
+  Store are not supported.
+- The cwb and CarlUI Tools windows need OpenGL 2.0. On a new Windows, or in a virtual machine
+  without 3D acceleration, install the graphics driver first.
+- If a driver is not compatible with memory integrity, the device may stop working or Windows may
+  not start. CarlUI Tools shows the command that turns it off from the recovery environment.
+- FACEIT: since 14 October 2026 it asks for Windows 10 22H2 with Extended Security Updates (ESU).
+  KB5066791, the newest Windows 10 update cwb adds, is older than that. Enroll the PC in ESU and
+  leave Windows Update on, or use Windows 11. Both presets turn Windows Update off, so turn it back
+  on after applying one. Updates may bring back telemetry and removed apps. See the
+  [FACEIT requirements](https://support.faceit.com/hc/en-us/articles/23117181142556-Windows-Security-Requirements-FAQ).
 - The update option stays on the same Windows version; it does not turn 10 into 11 or
   23H2 into 24H2. Windows 10 stops at KB5066791, its last update without an ESU
   subscription.

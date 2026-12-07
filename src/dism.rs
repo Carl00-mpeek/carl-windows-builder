@@ -47,6 +47,24 @@ pub struct ImageEntry {
     pub name: Option<String>,
     #[serde(rename = "ImageDescription")]
     pub description: Option<String>,
+    /// Varsayilan arayuz dili ("tr-TR"); okunamadiysa yok.
+    #[serde(rename = "Language", default)]
+    pub language: Option<String>,
+    /// Imajdaki butun arayuz dilleri, virgulle ayrilmis.
+    #[serde(rename = "Languages", default)]
+    pub languages: Option<String>,
+}
+
+impl ImageEntry {
+    /// Secilebilecek arayuz dilleri; okunamadiysa bos.
+    pub fn languages(&self) -> Vec<String> {
+        let all = self.languages.as_deref().or(self.language.as_deref());
+        all.unwrap_or_default()
+            .split(',')
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
 }
 
 /// Tek bir index icin ayrintili surum bilgisi.
@@ -112,7 +130,7 @@ fn json_array<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<Vec<T>> {
 /// WIM/ESD icindeki edition listesini okur.
 pub fn get_editions(wim: &Path) -> Result<Vec<ImageEntry>> {
     let script = format!(
-        "@(Get-WindowsImage -ImagePath '{}' | Select-Object ImageIndex,ImageName,ImageDescription) | ConvertTo-Json -Depth 3 -Compress",
+        "$p='{}'; @(Get-WindowsImage -ImagePath $p | ForEach-Object {{ $d = Get-WindowsImage -ImagePath $p -Index $_.ImageIndex -ErrorAction SilentlyContinue; $one = $all = $null; if ($d.Languages) {{ $one = [string]$d.Languages[[int]$d.DefaultLanguageIndex]; $all = $d.Languages -join ',' }}; [pscustomobject]@{{ ImageIndex=$_.ImageIndex; ImageName=$_.ImageName; ImageDescription=$_.ImageDescription; Language=$one; Languages=$all }} }}) | ConvertTo-Json -Depth 3 -Compress",
         wim.display()
     );
     json_array(&util::powershell(&script)?)

@@ -9,6 +9,7 @@ use crate::dism::ImageEntry;
 use crate::extras;
 use crate::lang::{self, t, Lang};
 use crate::latest::{Offer, UpdateList};
+use crate::locales;
 use crate::look::{self, icon};
 use crate::tr;
 use crate::util;
@@ -27,9 +28,23 @@ const MAX_LOG_LINES: usize = 5000;
 pub fn run(handover: Option<PathBuf>) -> Result<()> {
     util::detach_own_console();
     let mut app = App::new()?;
+    open_window("Carl Windows Builder", [1040.0, 740.0], move |ctx| {
+        if let Some(path) = handover {
+            app.take_over(&path, ctx);
+        }
+        app
+    })
+}
+
+/// Bir arayuz penceresi acar ve kapanana kadar bekler.
+pub fn open_window<A: eframe::App + 'static>(
+    title: &str,
+    size: [f32; 2],
+    create: impl FnOnce(&egui::Context) -> A + 'static,
+) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1040.0, 740.0])
+            .with_inner_size(size)
             .with_min_inner_size([820.0, 540.0])
             // Baslik cubugunu look::window_bar cizer.
             .with_decorations(false)
@@ -37,24 +52,25 @@ pub fn run(handover: Option<PathBuf>) -> Result<()> {
         ..Default::default()
     };
     let result = eframe::run_native(
-        "Carl Windows Builder",
+        title,
         options,
         Box::new(move |cc| {
             look::install(&cc.egui_ctx);
-            if let Some(path) = handover {
-                app.take_over(&path, &cc.egui_ctx);
-            }
-            Ok(Box::new(app))
+            Ok(Box::new(create(&cc.egui_ctx)))
         }),
     );
     if let Err(e) = result {
         // Konsol kapali oldugu icin hatayi pencere olarak goster.
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
-            .set_title("Carl Windows Builder")
+            .set_title(title)
             .set_description(tr!(
-                "Arayüz açılamadı: {e}",
-                "Could not open the window: {e}"
+                "Arayüz açılamadı. Ekran kartı sürücüsü kurulu değilse önce onu kurun.
+
+{e}",
+                "Could not open the window. If the graphics driver is not installed, install it first.
+
+{e}"
             ))
             .show();
         return Err(anyhow!(tr!(
@@ -103,10 +119,13 @@ struct Form {
     /// Bunlardan kapatmakla kalmayip silinecek olanlar.
     purge: BTreeSet<String>,
     updates_dir: String,
+    /// CarlUI'yi ekle; `carlui_setup` bossa son surum indirilir.
+    carlui: bool,
     carlui_setup: String,
     carlui_wallpaper: bool,
     power_plan: bool,
     islc: bool,
+    tools: bool,
     cleanup: bool,
     recompress: bool,
     unattend: bool,
@@ -115,6 +134,8 @@ struct Form {
     user: String,
     password: String,
     locale: String,
+    /// Klavye ve bolge; yoksa Windows diliyle ayni.
+    region: Option<String>,
     label: String,
 }
 
@@ -125,29 +146,88 @@ impl Form {
             out_iso: String::new(),
             work_dir: r"C:\cwb-work".into(),
             edition_index: None,
-            removed: preset(apps),
-            privacy: preset(privacy),
+            removed: preset(apps, "recommended"),
+            privacy: preset(privacy, "recommended"),
             purge: BTreeSet::new(),
             updates_dir: String::new(),
+            carlui: true,
             carlui_setup: String::new(),
             carlui_wallpaper: false,
             power_plan: false,
             islc: false,
+            tools: false,
             cleanup: true,
             recompress: true,
-            unattend: false,
+            // CarlUI otomatik kurulumla kurulur.
+            unattend: true,
             bypass_hw: false,
             bypass_msa: false,
             user: String::new(),
             password: String::new(),
-            // ISO cogunlukla kullanicinin Windows'uyla ayni dildedir.
+            // ISO okununca onun dili yazilir.
             locale: match Lang::of_windows() {
                 Lang::Tr => "tr-TR",
                 Lang::En => "en-US",
             }
             .into(),
+            region: None,
             label: "CARL_WIN".into(),
         }
+    }
+
+    /// CarlUI Recommend ya da CarlUI Performance seceneginin tamamini uygular.
+    fn use_carlui(&mut self, apps: &Catalog, privacy: &Catalog, performance: bool) {
+        let id = carlui_id(performance);
+        self.removed = preset(apps, id);
+        self.privacy = preset(privacy, id);
+        self.purge.clear();
+        self.power_plan = performance;
+        self.islc = performance;
+        self.carlui = true;
+        self.unattend = true;
+    }
+
+    /// Ilk acilista kurulan, bu yuzden otomatik kurulum isteyen secenekler.
+    fn first_logon(&self) -> [bool; 3] {
+        [self.carlui, self.power_plan, self.islc]
+    }
+
+    fn needs_unattend(&self) -> Option<&'static str> {
+        (!self.unattend && self.first_logon().contains(&true)).then(|| {
+            t(
+                "CarlUI, güç planı ve ISLC otomatik kurulum ayarlarıyla kurulur. Kurulum sayfasında bu ayarları açın ya da üçünü de kapatın.",
+                "CarlUI, the power plan and ISLC are installed through the automatic setup options. On the Setup page, turn those options on or turn all three off.",
+            )
+        })
+    }
+
+    fn edition<'a>(&self, editions: &'a [ImageEntry]) -> Option<&'a ImageEntry> {
+        editions
+            .iter()
+            .find(|e| Some(e.index) == self.edition_index)
+    }
+
+    /// Otomatik kurulumun dili secili surumde bulunmali. Yazili olan varsa kalir.
+    fn use_language(&mut self, editions: &[ImageEntry]) {
+        let Some(entry) = self.edition(editions) else {
+            return;
+        };
+        if entry.languages().contains(&self.locale) {
+            return;
+        }
+        if let Some(l) = &entry.language {
+            self.locale = l.clone();
+        }
+    }
+
+    fn is_carlui(&self, apps: &Catalog, privacy: &Catalog, performance: bool) -> bool {
+        let id = carlui_id(performance);
+        self.removed == preset(apps, id)
+            && self.privacy == preset(privacy, id)
+            && self.purge.is_empty()
+            && self.carlui
+            && self.unattend
+            && (!performance || (self.power_plan && self.islc))
     }
 
     fn to_config(&self) -> BuildConfig {
@@ -168,10 +248,12 @@ impl Form {
             latest_update: false,
             update_kb: None,
             updates_dir: opt_path(&self.updates_dir),
-            carlui_setup: opt_path(&self.carlui_setup),
+            carlui: self.carlui,
+            carlui_setup: opt_path(&self.carlui_setup).filter(|_| self.carlui),
             carlui_wallpaper: self.carlui_wallpaper,
             power_plan: self.power_plan,
             islc: self.islc,
+            tools: self.tools,
             cleanup_resetbase: self.cleanup,
             recompress: self.recompress.then(|| "max".to_string()),
             label: self.label.trim().to_string(),
@@ -184,6 +266,7 @@ impl Form {
                     password: self.password.clone(),
                 }),
                 locale: self.locale.trim().to_string(),
+                region: self.region.clone(),
             },
         }
     }
@@ -209,10 +292,12 @@ impl Form {
                 .collect(),
             purge: cfg.purge.into_iter().collect(),
             updates_dir: show(cfg.updates_dir),
+            carlui: cfg.carlui || cfg.carlui_setup.is_some(),
             carlui_setup: show(cfg.carlui_setup),
             carlui_wallpaper: cfg.carlui_wallpaper,
             power_plan: cfg.power_plan,
             islc: cfg.islc,
+            tools: cfg.tools,
             cleanup: cfg.cleanup_resetbase,
             recompress: cfg.recompress.is_some(),
             unattend: cfg.unattend.enabled,
@@ -221,6 +306,7 @@ impl Form {
             user,
             password,
             locale: cfg.unattend.locale,
+            region: cfg.unattend.region,
             label: cfg.label,
         }
     }
@@ -247,12 +333,8 @@ impl Form {
                 "Kaynak sekmesinden bir çalışma klasörü seçin.",
                 "On the Source tab, choose a working folder.",
             ))
-        } else if !self.carlui_setup.trim().is_empty() && !self.unattend {
-            Some(t("CarlUI'nin kurulabilmesi için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "To install CarlUI, turn on the automatic setup options on the Setup tab."))
-        } else if (self.power_plan || self.islc) && !self.unattend {
-            Some(t("Güç planı ve ISLC için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "For the power plan and ISLC, turn on the automatic setup options on the Setup tab."))
         } else {
-            None
+            self.needs_unattend()
         }
     }
 }
@@ -283,6 +365,10 @@ struct App {
     log: Vec<String>,
     /// (basarili mi, mesaj)
     status: Option<(bool, String)>,
+    /// Son uygulanan hazir secenek: `Some(true)` Performance, `Some(false)` Recommend.
+    carlui: Option<bool>,
+    /// Olustur sayfasinda ozet yerine gunluk gorunsun.
+    show_log: bool,
     confirm: Option<Pending>,
     /// Onay penceresindeki lisans kutusu; pencere her acildiginda bos baslar.
     accepted: bool,
@@ -309,6 +395,8 @@ impl App {
             job: Job::Idle,
             log: Vec::new(),
             status: None,
+            carlui: None,
+            show_log: false,
             confirm: None,
             accepted: false,
             tx,
@@ -350,6 +438,7 @@ impl App {
                         .edition_index
                         .filter(|i| list.iter().any(|e| e.index == *i));
                     self.form.edition_index = keep.or(list.first().map(|e| e.index));
+                    self.form.use_language(&list);
                     let message = match &self.updated {
                         Some(o) => tr!(
                             "{} eklendi ve yeni ISO okundu. Diğer sayfalara geçebilirsiniz.",
@@ -477,6 +566,7 @@ impl App {
 
     fn run_config(&mut self, ctx: &egui::Context, cfg: &BuildConfig, dry_run: bool) {
         self.log.clear();
+        self.show_log = true;
         self.status = None;
         match self.spawn_build(ctx, cfg, dry_run) {
             Ok(()) => self.job = Job::Building,
@@ -533,7 +623,7 @@ impl App {
             let mut buf = Vec::new();
             while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
                 // DISM ilerleme cubugunu '\r' ile yeniler; son halini al.
-                let text = String::from_utf8_lossy(&buf);
+                let text = crate::util::decode(&buf);
                 let line = text
                     .trim_end()
                     .rsplit('\r')
@@ -574,6 +664,7 @@ impl App {
         };
         let result = BuildConfig::from_file(&path).map(|cfg| {
             self.form = Form::from_config(cfg, &self.apps, &self.privacy);
+            self.carlui = None;
             self.forget_iso();
             tr!("Profil yüklendi: {}", "Profile loaded: {}", path.display())
         });
@@ -585,11 +676,13 @@ impl App {
     /// Yonetici olarak yeniden acar; o ana kadarki secimler yeni pencereye gecer.
     fn elevate(&mut self, ctx: &egui::Context) {
         let path = std::env::temp_dir().join(format!("cwb-{}.json", std::process::id()));
-        let result = self
-            .form
-            .to_config()
-            .save(&path)
-            .and_then(|()| util::relaunch_elevated(&path));
+        let result = self.form.to_config().save(&path).and_then(|()| {
+            util::relaunch_elevated(&format!(
+                "'gui --lang {} --handover \"{}\"'",
+                lang::current().code(),
+                util::ps_escape(&path)
+            ))
+        });
         match result {
             // Dosyayi yeni pencere okuyup siler.
             Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -728,20 +821,29 @@ impl App {
                 });
             });
         } else {
+            // Surumleri ayri dillerde olan ISO'da dil de adin yaninda yazar.
+            let first = &self.editions[0].language;
+            let mixed = self.editions.iter().any(|e| e.language != *first);
             let list: Vec<_> = self
                 .editions
                 .iter()
                 .map(|e| {
                     let name = e.name.as_deref().or(e.description.as_deref());
+                    let name = name.unwrap_or(t("(adsız)", "(unnamed)"));
+                    let name = match &e.language {
+                        Some(l) if mixed => format!("{name} - {}", locales::name(l)),
+                        _ => name.to_string(),
+                    };
                     let on = self.form.edition_index == Some(e.index);
                     look::Tile {
                         radio: true,
-                        ..look::Tile::switch(name.unwrap_or(t("(adsız)", "(unnamed)")), "", on)
+                        ..look::Tile::switch(&name, "", on)
                     }
                 })
                 .collect();
             if let Some(i) = look::tiles(ui, &list) {
                 self.form.edition_index = Some(self.editions[i].index);
+                self.form.use_language(&self.editions);
             }
             look::dim(
                 ui,
@@ -894,6 +996,72 @@ impl App {
         }
     }
 
+    /// Uygulamalar ve Sistem sayfalarini birlikte dolduran iki hazir secenek.
+    fn carlui_presets(&mut self, ui: &mut egui::Ui) {
+        look::section(ui, t("Hazır seçenekler", "Presets"));
+        let exact = [false, true]
+            .into_iter()
+            .find(|p| self.form.is_carlui(&self.apps, &self.privacy, *p));
+        // Sonradan degistirilen secenek de isaretli kalir.
+        let now = exact.or(self.carlui);
+        look::card(ui, |ui| {
+            let names = ["CarlUI Recommend", "CarlUI Performance"];
+            if let Some(i) = look::segments(ui, &names, now.map(usize::from), 170.0) {
+                self.form.use_carlui(&self.apps, &self.privacy, i == 1);
+                self.carlui = Some(i == 1);
+            }
+            ui.label(match (exact, now) {
+                (None, Some(p)) => tr!(
+                    "{} uygulandı, sonra özelleştirildi. Yeniden tıklarsanız ilk haline döner.",
+                    "{} was applied and then customized. Click it again to go back to the original.",
+                    names[usize::from(p)]
+                ),
+                _ => t(
+                    "Seçtikten sonra aşağıdan ve Sistem, Kurulum sayfalarından istediğinizi değiştirebilirsiniz.",
+                    "After choosing one, you can change anything below and on the System and Setup pages.",
+                )
+                .into(),
+            });
+            look::dim(
+                ui,
+                t(
+                    "Recommend: bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.\nPerformance: bütün uygulamalar kaldırılır; Windows Update, Defender, OneDrive ve telemetri kapatılır. CarlUI - Performance güç planı ve ISLC eklenir.\nİkisi de CarlUI'nin son sürümünü indirip kurar; bunun için otomatik kurulum ayarları açılır. İstemezseniz Kurulum sayfasından kapatın.",
+                    "Recommend: all apps are removed, Windows Update and all telemetry are turned off, Defender stays on.\nPerformance: all apps are removed; Windows Update, Defender, OneDrive and telemetry are turned off. The CarlUI - Performance power plan and ISLC are added.\nBoth download and install the latest CarlUI, which turns on the automatic setup options. You can turn it off on the Setup page.",
+                ),
+            );
+            look::dim(
+                ui,
+                t(
+                    "Edge ve Microsoft Store da kaldırılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.",
+                    "Edge and the Microsoft Store are removed too. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.",
+                ),
+            );
+        });
+    }
+
+    /// Windows Update kapaliyken FACEIT oynayanlari uyarir.
+    fn faceit_notice(&mut self, ui: &mut egui::Ui) {
+        const UPDATE: &str = "sys.windowsupdate";
+        if !self.form.privacy.contains(UPDATE) {
+            return;
+        }
+        let mut keep = false;
+        look::notice(
+            ui,
+            icon::INFO,
+            look::ORANGE,
+            t(
+                "FACEIT oynayacaksanız Windows Update'in açık kalması önerilir. Ancak güncellemeler, kapattığınız telemetriyi ve kaldırdığınız uygulamaları geri getirebilir.",
+                "If you play on FACEIT, leaving Windows Update on is recommended. Updates can, however, bring back telemetry you turned off and apps you removed.",
+            ),
+            |ui| keep = ui.button(t("Update açık kalsın", "Leave Update on")).clicked(),
+        );
+        if keep {
+            self.form.privacy.remove(UPDATE);
+            self.form.purge.remove(UPDATE);
+        }
+    }
+
     fn apps_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
@@ -903,7 +1071,14 @@ impl App {
                 "Apps that are on stay in the ISO. Apps you turn off are removed.",
             ),
         );
-        let sets = [preset(&self.apps), BTreeSet::new(), selectable(&self.apps)];
+        self.carlui_presets(ui);
+        self.faceit_notice(ui);
+        look::section(ui, t("Tek tek seç", "Choose one by one"));
+        let sets = [
+            preset(&self.apps, "recommended"),
+            BTreeSet::new(),
+            selectable(&self.apps),
+        ];
         let names = [
             t("Önerilen", "Recommended"),
             t("Hepsi kalsın", "Keep all"),
@@ -932,7 +1107,11 @@ impl App {
             .filter(|i| i.risk.rank() < Risk::Medium.rank())
             .map(|i| i.id.clone())
             .collect();
-        let sets = [preset(&self.privacy), BTreeSet::new(), private];
+        let sets = [
+            preset(&self.privacy, "recommended"),
+            BTreeSet::new(),
+            private,
+        ];
         let names = [
             t("Önerilen", "Recommended"),
             t("Hepsi açık", "All on"),
@@ -945,6 +1124,7 @@ impl App {
             self.form.privacy = sets[i].clone();
             self.form.purge.clear();
         }
+        self.faceit_notice(ui);
         blocked_notice(ui, &self.privacy);
         let f = &mut self.form;
         item_list(
@@ -957,7 +1137,10 @@ impl App {
     }
 
     fn setup_tab(&mut self, ui: &mut egui::Ui) {
+        let languages = self.form.edition(&self.editions).map(ImageEntry::languages);
+        let languages = languages.unwrap_or_default();
         let f = &mut self.form;
+        let before = f.first_logon();
         look::title(
             ui,
             t("Kurulum", "Setup"),
@@ -972,8 +1155,11 @@ impl App {
             &mut f.unattend,
             t("Otomatik kurulum ayarları", "Automatic setup options"),
             t("ISO'ya autounattend.xml ekler. Dili ve Windows sürümünü kurulumda önceden seçer. \
-             Disk seçimi yine size sorulur.", "Adds autounattend.xml to the ISO. The language and Windows edition are chosen for you during setup. You still pick the disk yourself."),
+             Disk seçimi yine size sorulur. CarlUI, güç planı ve ISLC bununla kurulur.", "Adds autounattend.xml to the ISO. The language and Windows edition are chosen for you during setup. You still pick the disk yourself. CarlUI, the power plan and ISLC are installed through it."),
         );
+        if let Some(text) = f.needs_unattend() {
+            look::notice(ui, icon::WARNING, look::ORANGE, text, |_| {});
+        }
         ui.add_enabled_ui(f.unattend, |ui| {
             look::switch(
                 ui,
@@ -989,7 +1175,26 @@ impl App {
                  bilgisayarlar içindir.", "Skips the TPM, Secure Boot, processor and RAM checks. Meant for unsupported computers."),
             );
             look::card(ui, |ui| {
-                field(ui, t("Dil", "Windows language"), t("ISO'nun diliyle aynı olmalı", "Must match the ISO language"), &mut f.locale, false);
+                // Dili okunamayan ISO'da butun diller secilebilir.
+                let codes = if languages.is_empty() { locales::codes() } else { languages.clone() };
+                let options: Vec<_> = codes.iter().map(|c| locales::name(c)).collect();
+                let now = locales::name(&f.locale);
+                if let Some(i) = pick(ui, t("Windows dili", "Windows language"), &now, &options) {
+                    f.locale = codes[i].clone();
+                }
+                let same = tr!("Windows diliyle aynı ({})", "Same as Windows ({})", locales::name(&f.locale));
+                let codes = locales::codes();
+                let options: Vec<_> = std::iter::once(same.clone())
+                    .chain(codes.iter().map(|c| locales::name(c)))
+                    .collect();
+                let now = f.region.as_deref().map_or(same, locales::name);
+                if let Some(i) = pick(ui, t("Klavye ve bölge", "Keyboard and region"), &now, &options) {
+                    f.region = i.checked_sub(1).map(|i| codes[i].clone());
+                }
+                look::dim(ui, t(
+                    "Windows dili yalnızca ISO'nun içindeki dillerden seçilebilir. Klavye ve bölge için istediğinizi seçin.",
+                    "The Windows language can only be one that the ISO contains. Keyboard and region can be any of them.",
+                ));
                 field(ui, t("Yerel kullanıcı adı", "Local user name"), t("İsteğe bağlı", "Optional"), &mut f.user, false);
                 field(ui, t("Parola", "Password"), t("İsteğe bağlı", "Optional"), &mut f.password, true);
             });
@@ -1002,6 +1207,50 @@ impl App {
                     |_| {},
                 );
             }
+        });
+
+        look::section(ui, "CarlUI");
+        look::switch(
+            ui,
+            &mut f.carlui,
+            t("CarlUI'yi indir ve kur", "Download and install CarlUI"),
+            t("ISO oluşturulurken CarlUI'nin son sürümü GitHub'dan indirilir ve yeni Windows'ta ilk açılışta kurulur. Oluştururken internet gerekir.", "The latest CarlUI release is downloaded from GitHub while the ISO is built and installed at first sign-in to the new Windows. Building needs an internet connection."),
+        );
+        ui.add_enabled_ui(f.carlui, |ui| {
+            look::switch(
+                ui,
+                &mut f.carlui_wallpaper,
+                t(
+                    "CarlUI duvar kağıdını da uygula",
+                    "Also apply the CarlUI wallpaper",
+                ),
+                "",
+            );
+        });
+        look::card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(t("CarlUI'yi inceleyin:", "Take a look at CarlUI:"));
+                ui.hyperlink_to("github.com/Carl00-mpeek/CarlUI", extras::CARLUI_URL);
+            });
+            ui.add_enabled_ui(f.carlui, |ui| {
+                path_row(
+                    ui,
+                    &mut f.carlui_setup,
+                    t("İsteğe bağlı", "Optional"),
+                    || {
+                        rfd::FileDialog::new()
+                            .add_filter(t("Kurucu", "Installer"), &["exe"])
+                            .pick_file()
+                    },
+                );
+                look::dim(
+                    ui,
+                    t(
+                        "Elinizde bir CarlUI-Setup.exe varsa seçin; indirmek yerine o kullanılır.",
+                        "If you already have a CarlUI-Setup.exe, choose it here and it is used instead of downloading.",
+                    ),
+                );
+            });
         });
 
         look::section(ui, t("Kendi güncellemeleriniz", "Your own updates"));
@@ -1058,37 +1307,40 @@ impl App {
             });
         }
 
-        look::section(ui, "CarlUI");
-        look::card(ui, |ui| {
-            path_row(
-                ui,
-                &mut f.carlui_setup,
-                t("İsteğe bağlı", "Optional"),
-                || {
-                    rfd::FileDialog::new()
-                        .add_filter(t("Kurucu", "Installer"), &["exe"])
-                        .pick_file()
-                },
-            );
-            look::dim(
-                ui,
+        look::section(ui, "CarlUI Tools");
+        let forced = f.removed.contains(extras::STORE);
+        let tile = look::Tile {
+            enabled: !forced,
+            tag: if forced {
                 t(
-                    "CarlUI-Setup.exe dosyası. İlk açılışta kurulur.",
-                    "The CarlUI-Setup.exe file. It is installed at first sign-in.",
-                ),
-            );
-        });
-        ui.add_enabled_ui(!f.carlui_setup.trim().is_empty(), |ui| {
-            look::switch(
-                ui,
-                &mut f.carlui_wallpaper,
-                t(
-                    "CarlUI duvar kağıdını da uygula",
-                    "Also apply the CarlUI wallpaper",
-                ),
-                "",
-            );
-        });
+                    "Microsoft Store kaldırıldığı için eklenmesi zorunlu",
+                    "Required because the Microsoft Store is removed",
+                )
+                .into()
+            } else {
+                String::new()
+            },
+            ..look::Tile::switch(
+                t("CarlUI Tools'u masaüstüne koy", "Put CarlUI Tools on the desktop"),
+                t("Yeni Windows'ta bellek bütünlüğünü (HVCI) açıp kapatır, oyun ve performans ayarlarını değiştirir, Microsoft Store uygulamalarını Store olmadan kurar. Ayrıca bir şey indirilmez, ISO yaklaşık 6 MB büyür.", "In the new Windows it turns memory integrity (HVCI) on and off, changes gaming and performance settings, and installs Microsoft Store apps without the Store. Nothing extra is downloaded; the ISO grows by about 6 MB."),
+                f.tools || forced,
+            )
+        };
+        if look::tiles(ui, &[tile]).is_some() {
+            f.tools = !f.tools;
+        }
+        if ui
+            .add(look::button(
+                icon::OPEN,
+                t("Bu bilgisayarda aç", "Open on this PC"),
+            ))
+            .clicked()
+        {
+            let opened = self_command().and_then(|mut c| Ok(c.arg("tools").spawn()?));
+            if let Err(e) = opened {
+                self.status = Some((false, format!("{e:#}")));
+            }
+        }
 
         look::section(ui, t("ISO boyutu", "ISO size"));
         look::switch(
@@ -1109,6 +1361,14 @@ impl App {
                 "Makes the ISO smaller, but the build takes longer.",
             ),
         );
+        // Yeni acilan secenek otomatik kurulumla calisir.
+        if f.first_logon()
+            .iter()
+            .zip(before)
+            .any(|(now, was)| *now && !was)
+        {
+            f.unattend = true;
+        }
     }
 
     fn build_tab(&mut self, ui: &mut egui::Ui) {
@@ -1189,8 +1449,18 @@ impl App {
             }
         });
 
-        look::section(ui, t("Günlük", "Log"));
+        ui.add_space(6.0);
+        let views = [t("Özet", "Summary"), t("Günlük", "Log")];
+        if let Some(i) = look::segments(ui, &views, Some(usize::from(self.show_log)), 110.0) {
+            self.show_log = i == 1;
+        }
         look::card(ui, |ui| {
+            if !self.show_log {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.summary(ui));
+                return;
+            }
             if self.log.is_empty() {
                 look::dim(
                     ui,
@@ -1222,6 +1492,108 @@ impl App {
         });
     }
 
+    /// ISO'da yapilacak her seyin listesi.
+    fn summary(&self, ui: &mut egui::Ui) {
+        let names = |cat: &Catalog, keep: &dyn Fn(&str) -> bool| -> Vec<String> {
+            let items = cat.items.iter().filter(|i| keep(&i.id));
+            items.map(|i| i.name.clone()).collect()
+        };
+        let f = &self.form;
+        let cfg = f.to_config();
+        let mut extra: Vec<String> = Vec::new();
+        for (on, name) in [
+            (f.carlui, "CarlUI"),
+            (
+                f.power_plan,
+                t(
+                    "CarlUI - Performance güç planı",
+                    "CarlUI - Performance power plan",
+                ),
+            ),
+            (f.islc, "ISLC"),
+            (
+                cfg.updates_dir.is_some(),
+                t("Kendi güncellemeleriniz", "Your own updates"),
+            ),
+        ] {
+            if on {
+                extra.push(name.into());
+            }
+        }
+        let mut setup: Vec<String> = Vec::new();
+        if f.unattend {
+            setup.push(tr!(
+                "Dil: {}",
+                "Language: {}",
+                locales::name(&cfg.unattend.locale)
+            ));
+            if let Some(r) = &cfg.unattend.region {
+                setup.push(tr!(
+                    "Klavye ve bölge: {}",
+                    "Keyboard and region: {}",
+                    locales::name(r)
+                ));
+            }
+            if let Some(a) = &cfg.unattend.local_account {
+                setup.push(tr!("Yerel hesap: {}", "Local account: {}", a.name));
+            }
+            if f.bypass_msa {
+                setup.push(
+                    t(
+                        "Microsoft hesabı zorunluluğu atlanır",
+                        "The Microsoft account requirement is skipped",
+                    )
+                    .into(),
+                );
+            }
+            if f.bypass_hw {
+                setup.push(
+                    t(
+                        "Windows 11 donanım kontrolü atlanır",
+                        "The Windows 11 hardware check is skipped",
+                    )
+                    .into(),
+                );
+            }
+        }
+        let desktop = extras::shortcuts(&cfg, &cfg.remove_apps, &cfg.telemetry)
+            .iter()
+            .map(|s| s.file_name())
+            .collect();
+        for (title, list) in [
+            (
+                t("Kaldırılacak uygulamalar", "Apps to remove"),
+                names(&self.apps, &|id| f.removed.contains(id)),
+            ),
+            (
+                t("Kapatılacaklar", "To be turned off"),
+                names(&self.privacy, &|id| {
+                    f.privacy.contains(id) && !f.purge.contains(id)
+                }),
+            ),
+            (
+                t("Tamamen silinecekler", "To be removed completely"),
+                names(&self.privacy, &|id| f.purge.contains(id)),
+            ),
+            (t("Eklenecekler", "To be added"), extra),
+            (
+                t(
+                    "Yeni masaüstüne konacak dosyalar",
+                    "Files for the new desktop",
+                ),
+                desktop,
+            ),
+            (t("Otomatik kurulum", "Automatic setup"), setup),
+        ] {
+            look::section(ui, &format!("{title} ({})", list.len()));
+            if list.is_empty() {
+                look::dim(ui, t("Yok", "None"));
+            } else {
+                ui.add(egui::Label::new(list.join(", ")).wrap());
+            }
+        }
+    }
+
     fn ask(&mut self, what: Pending) {
         self.accepted = false;
         self.confirm = Some(what);
@@ -1245,7 +1617,7 @@ impl App {
                 "Windows updates (Microsoft)",
             ));
         }
-        if build && !self.form.carlui_setup.trim().is_empty() {
+        if build && self.form.carlui {
             software.push("CarlUI (MIT)");
         }
         if build && self.form.islc {
@@ -1337,16 +1709,7 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let mut top = ui.max_rect().expand(10.0);
-        top.set_height(look::BAR);
-        look::window_drag(ui, top);
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            look::logo(ui, 24.0);
-            ui.label(RichText::new("Carl Windows Builder").font(look::bold(14.5)));
-        });
-        ui.add_space(12.0);
+        sidebar_head(ui, "Carl Windows Builder");
         let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
         for (tab, g, name, badge) in [
             (
@@ -1376,18 +1739,10 @@ impl App {
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                let version = env!("CARGO_PKG_VERSION");
-                look::dim(ui, &tr!("Sürüm {version}", "Version {version}"));
-            });
             ui.add_enabled_ui(self.job == Job::Idle, |ui| {
                 // Alttan yukari dizilir.
-                let langs = [Lang::Tr, Lang::En];
-                let now = langs.iter().position(|l| *l == lang::current());
-                let width = ui.available_width() / 2.0;
-                if let Some(i) = look::segments(ui, &["Türkçe", "English"], now, width) {
-                    self.switch_language(langs[i]);
+                if let Some(l) = sidebar_foot(ui) {
+                    self.switch_language(l);
                 }
                 ui.add_space(6.0);
                 if look::nav(
@@ -1405,39 +1760,85 @@ impl App {
             });
         });
     }
+}
 
-    fn status_bar(&mut self, ctx: &egui::Context) {
-        let Some((ok, message)) = &self.status else {
-            return;
-        };
-        let (g, color) = if *ok {
-            (icon::CHECK, look::GREEN)
-        } else {
-            (icon::WARNING, look::RED)
-        };
-        let mut close = false;
-        egui::TopBottomPanel::bottom("status")
-            .show_separator_line(false)
-            .frame(page_frame(8))
-            .show(ctx, |ui| {
-                ui.set_max_width(look::WIDTH_MAX);
-                egui::ScrollArea::vertical()
-                    .max_height(130.0)
-                    .show(ui, |ui| {
-                        look::notice(ui, g, color, message, |ui| {
-                            close = ui
-                                .add(look::button(icon::CLOSE, t("Kapat", "Close")))
-                                .clicked();
-                        });
+/// Kenar cubugunun ustu: logo ve ad. Pencere buradan da tasinir.
+pub fn sidebar_head(ui: &mut egui::Ui, name: &str) {
+    let mut top = ui.max_rect().expand(10.0);
+    top.set_height(look::BAR);
+    look::window_drag(ui, top);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        look::logo(ui, 24.0);
+        ui.label(RichText::new(name).font(look::bold(14.5)));
+    });
+    ui.add_space(12.0);
+}
+
+/// Kenar cubugunun alti, alttan yukari: surum ve dil. Secilen dili dondurur.
+pub fn sidebar_foot(ui: &mut egui::Ui) -> Option<Lang> {
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        let version = env!("CARGO_PKG_VERSION");
+        look::dim(ui, &tr!("Sürüm {version}", "Version {version}"));
+    });
+    let langs = [Lang::Tr, Lang::En];
+    let now = langs.iter().position(|l| *l == lang::current());
+    let width = ui.available_width() / 2.0;
+    look::segments(ui, &["Türkçe", "English"], now, width).map(|i| langs[i])
+}
+
+/// Kenar cubugu ve pencere dugmeleri.
+pub fn window_panels(ctx: &egui::Context, sidebar: impl FnOnce(&mut egui::Ui)) {
+    egui::SidePanel::left("tabs")
+        .resizable(false)
+        .exact_width(212.0)
+        .frame(
+            egui::Frame::new()
+                .fill(look::SIDEBAR)
+                .inner_margin(egui::Margin::same(10)),
+        )
+        .show(ctx, sidebar);
+    egui::TopBottomPanel::top("window-bar")
+        .exact_height(look::BAR)
+        .show_separator_line(false)
+        .frame(egui::Frame::new().fill(look::BACKDROP))
+        .show(ctx, look::window_bar);
+}
+
+/// Alttaki sonuc bildirimi: basarili mi ve metni.
+pub fn status_bar(ctx: &egui::Context, status: &mut Option<(bool, String)>) {
+    let Some((ok, message)) = status else {
+        return;
+    };
+    let (g, color) = if *ok {
+        (icon::CHECK, look::GREEN)
+    } else {
+        (icon::WARNING, look::RED)
+    };
+    let mut close = false;
+    egui::TopBottomPanel::bottom("status")
+        .show_separator_line(false)
+        .frame(page_frame(8))
+        .show(ctx, |ui| {
+            ui.set_max_width(look::WIDTH_MAX);
+            egui::ScrollArea::vertical()
+                .max_height(130.0)
+                .show(ui, |ui| {
+                    look::notice(ui, g, color, message, |ui| {
+                        close = ui
+                            .add(look::button(icon::CLOSE, t("Kapat", "Close")))
+                            .clicked();
                     });
-            });
-        if close {
-            self.status = None;
-        }
+                });
+        });
+    if close {
+        *status = None;
     }
 }
 
-fn page_frame(top: i8) -> egui::Frame {
+pub fn page_frame(top: i8) -> egui::Frame {
     egui::Frame::new()
         .fill(look::BACKDROP)
         .inner_margin(egui::Margin {
@@ -1465,21 +1866,8 @@ impl eframe::App for App {
             ));
         }
 
-        egui::SidePanel::left("tabs")
-            .resizable(false)
-            .exact_width(212.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(look::SIDEBAR)
-                    .inner_margin(egui::Margin::same(10)),
-            )
-            .show(ctx, |ui| self.sidebar(ui));
-        egui::TopBottomPanel::top("window-bar")
-            .exact_height(look::BAR)
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(look::BACKDROP))
-            .show(ctx, look::window_bar);
-        self.status_bar(ctx);
+        window_panels(ctx, |ui| self.sidebar(ui));
+        status_bar(ctx, &mut self.status);
 
         egui::CentralPanel::default()
             .frame(page_frame(2))
@@ -1527,8 +1915,16 @@ fn load_catalogs() -> Result<(Catalog, Catalog)> {
     ))
 }
 
-fn preset(cat: &Catalog) -> BTreeSet<String> {
-    crate::resolve_ids(cat, &[], &Some("recommended".to_string()))
+fn carlui_id(performance: bool) -> &'static str {
+    if performance {
+        "carlui-performance"
+    } else {
+        "carlui-recommend"
+    }
+}
+
+fn preset(cat: &Catalog, id: &str) -> BTreeSet<String> {
+    crate::resolve_ids(cat, &[], &Some(id.to_string()))
         .into_iter()
         .collect()
 }
@@ -1611,10 +2007,12 @@ fn update_config(form: &Form, kb: &str, out: &Path) -> BuildConfig {
         latest_update: true,
         update_kb: Some(kb.to_string()),
         updates_dir: None,
+        carlui: false,
         carlui_setup: None,
         carlui_wallpaper: false,
         power_plan: false,
         islc: false,
+        tools: false,
         // Temizlik ve sikistirma asil olusturmada yapilir.
         cleanup_resetbase: false,
         recompress: None,
@@ -1674,6 +2072,28 @@ fn field(ui: &mut egui::Ui, name: &str, hint: &str, value: &mut String, password
             );
         });
     });
+}
+
+/// Adi solda, acilir listesi sagda duran satir. Tiklanan secenegin sirasini dondurur.
+fn pick(ui: &mut egui::Ui, name: &str, now: &str, options: &[String]) -> Option<usize> {
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        ui.label(name);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            egui::ComboBox::from_id_salt(name)
+                .width(260.0)
+                .height(320.0)
+                .selected_text(now)
+                .show_ui(ui, |ui| {
+                    for (i, option) in options.iter().enumerate() {
+                        if ui.selectable_label(option == now, option).clicked() {
+                            clicked = Some(i);
+                        }
+                    }
+                });
+        });
+    });
+    clicked
 }
 
 /// Listenin ustundeki hazir secimler ve arama kutusu.
@@ -1821,6 +2241,7 @@ mod tests {
         form.user = "carl".into();
         form.power_plan = true;
         form.islc = true;
+        form.tools = true;
 
         let json = serde_json::to_string(&form.to_config()).unwrap();
         let back = Form::from_config(serde_json::from_str(&json).unwrap(), &apps, &privacy);
@@ -1832,7 +2253,72 @@ mod tests {
         assert_eq!(back.purge, form.purge);
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
-        assert!(back.power_plan && back.islc);
+        assert!(back.power_plan && back.islc && back.tools && back.carlui);
+    }
+
+    #[test]
+    fn carlui_is_on_by_default_and_can_be_turned_off() {
+        let apps = Catalog::from_str(catalog::BUILTIN_APPS).unwrap();
+        let privacy = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
+        let mut form = Form::new(&apps, &privacy);
+        assert!(form.carlui && form.needs_unattend().is_none());
+        form.unattend = false;
+        assert!(form.needs_unattend().is_some());
+        form.carlui = false;
+        form.carlui_setup = r"C:\CarlUI-Setup.exe".into();
+        assert!(form.needs_unattend().is_none());
+        assert!(!form.to_config().wants_carlui());
+        for performance in [false, true] {
+            form.carlui = false;
+            assert!(!form.is_carlui(&apps, &privacy, performance));
+            form.use_carlui(&apps, &privacy, performance);
+            assert!(form.carlui && form.unattend);
+        }
+    }
+
+    #[test]
+    fn language_follows_the_edition() {
+        let apps = Catalog::from_str(catalog::BUILTIN_APPS).unwrap();
+        let privacy = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
+        let mut form = Form::new(&apps, &privacy);
+        let list: Vec<ImageEntry> = serde_json::from_str(
+            r#"[{"ImageIndex":1,"ImageName":"Home","ImageDescription":null,"Language":"de-DE"},
+                {"ImageIndex":2,"ImageName":"Pro","ImageDescription":null}]"#,
+        )
+        .unwrap();
+        form.edition_index = Some(1);
+        form.use_language(&list);
+        assert_eq!(form.locale, "de-DE");
+        // Dili okunamayan surumde yazili olan kalir.
+        form.edition_index = Some(2);
+        form.use_language(&list);
+        assert_eq!(form.locale, "de-DE");
+        // Cok dilli surumde secilen dil korunur, bulunmayan dil varsayilana doner.
+        let list: Vec<ImageEntry> = serde_json::from_str(
+            r#"[{"ImageIndex":2,"ImageName":"Pro","ImageDescription":null,"Language":"en-US","Languages":"en-US,fr-FR"}]"#,
+        )
+        .unwrap();
+        assert_eq!(list[0].languages(), ["en-US", "fr-FR"]);
+        form.use_language(&list);
+        assert_eq!(form.locale, "en-US");
+        form.locale = "fr-FR".into();
+        form.use_language(&list);
+        assert_eq!(form.locale, "fr-FR");
+    }
+
+    #[test]
+    fn carlui_performance_adds_power_plan_and_islc() {
+        let apps = Catalog::from_str(catalog::BUILTIN_APPS).unwrap();
+        let privacy = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
+        let mut form = Form::new(&apps, &privacy);
+        form.use_carlui(&apps, &privacy, true);
+        assert!(form.power_plan && form.islc && form.unattend);
+        assert!(form.privacy.contains("sys.defender") && form.purge.is_empty());
+        assert!(form.is_carlui(&apps, &privacy, true));
+        form.use_carlui(&apps, &privacy, false);
+        assert!(!form.power_plan && !form.islc);
+        assert!(!form.privacy.contains("sys.defender"));
+        assert!(form.is_carlui(&apps, &privacy, false));
     }
 
     #[test]
@@ -1856,7 +2342,7 @@ mod tests {
         assert!(cfg.remove_apps.is_empty() && cfg.apps_preset.is_none());
         assert!(cfg.telemetry.is_empty() && cfg.telemetry_preset.is_none());
         assert!(cfg.purge.is_empty());
-        assert!(!cfg.power_plan && !cfg.islc);
+        assert!(!cfg.power_plan && !cfg.islc && !cfg.wants_carlui());
         assert!(!cfg.unattend.enabled && cfg.unattend.local_account.is_none());
         // Asil olusturma guncellemeyi ikinci kez eklememeli.
         assert!(!form.to_config().latest_update);

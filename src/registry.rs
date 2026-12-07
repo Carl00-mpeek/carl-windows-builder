@@ -158,8 +158,17 @@ impl OfflineHives {
     pub fn delete_key(&mut self, hive: Hive, subkey: &str) -> Result<()> {
         self.load(hive)?;
         let key = self.full_key(hive, subkey);
-        let _ = util::capture("reg", &["delete", &key, "/f"]);
-        if key_exists(&key) {
+        let delete = || {
+            let _ = util::capture("reg", &["delete", &key, "/f"]);
+            key_exists(&key)
+        };
+        // Zamanlanmis gorev anahtarlari gibi bazilari yoneticiye de kapalidir.
+        if delete() {
+            if let Some(path) = key.strip_prefix(r"HKLM\") {
+                access::take(access::HKLM, path);
+            }
+        }
+        if key_exists(&key) && delete() {
             return Err(anyhow!(tr!(
                 "Kayit anahtari silinemedi: {subkey}",
                 "Could not delete the registry key: {subkey}"
@@ -205,7 +214,7 @@ impl OfflineHives {
         if !out.status.success() {
             return None;
         }
-        let text = String::from_utf8_lossy(&out.stdout);
+        let text = util::decode(&out.stdout);
         parse_reg_query_value(&text, name)
     }
 
@@ -319,3 +328,205 @@ pub fn describe(hive: Hive) -> &'static str {
 /// HashMap tabanli basit anahtar varligi onbellegi (gereksiz, ileride kullanilabilir).
 #[allow(dead_code)]
 pub type ValueCache = HashMap<String, String>;
+
+/// Silinecek anahtarin sahipligini ve tam yetkisini alir.
+mod access {
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    type Handle = *mut c_void;
+
+    pub const HKLM: Handle = 0x8000_0002_u32 as i32 as isize as Handle;
+
+    const OWNER: u32 = 1;
+    const DACL: u32 = 4;
+    const ENUMERATE: u32 = 0x8;
+    const WRITE_DAC: u32 = 0x4_0000;
+    const WRITE_OWNER: u32 = 0x8_0000;
+
+    #[repr(C)]
+    struct Privilege {
+        count: u32,
+        luid: [u32; 2],
+        attributes: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> Handle;
+        fn CloseHandle(handle: Handle) -> i32;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
+        fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut [u32; 2]) -> i32;
+        fn AdjustTokenPrivileges(
+            token: Handle,
+            disable_all: i32,
+            new: *const Privilege,
+            len: u32,
+            old: *mut c_void,
+            old_len: *mut u32,
+        ) -> i32;
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text: *const u16,
+            revision: u32,
+            descriptor: *mut *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+        fn RegOpenKeyExW(
+            key: Handle,
+            path: *const u16,
+            options: u32,
+            access: u32,
+            out: *mut Handle,
+        ) -> i32;
+        fn RegSetKeySecurity(key: Handle, what: u32, descriptor: *const c_void) -> i32;
+        fn RegEnumKeyExW(
+            key: Handle,
+            index: u32,
+            name: *mut u16,
+            len: *mut u32,
+            reserved: *mut u32,
+            class: *mut u16,
+            class_len: *mut u32,
+            time: *mut c_void,
+        ) -> i32;
+        fn RegCloseKey(key: Handle) -> i32;
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    /// Anahtari ve alt anahtarlarini Administrators grubuna acar. Hatalari
+    /// bildirmez; cagiran, anahtarin silinip silinmedigine bakar.
+    pub fn take(root: Handle, path: &str) {
+        allow_take_ownership();
+        open_tree(root, path);
+    }
+
+    fn open_tree(root: Handle, path: &str) {
+        secure(root, path, WRITE_OWNER, OWNER, "O:BA");
+        secure(
+            root,
+            path,
+            WRITE_DAC,
+            DACL,
+            "D:P(A;CI;KA;;;BA)(A;CI;KA;;;OW)",
+        );
+        for name in subkeys(root, path) {
+            open_tree(root, &format!(r"{path}\{name}"));
+        }
+    }
+
+    fn allow_take_ownership() {
+        const ADJUST_PRIVILEGES: u32 = 0x20;
+        const ENABLED: u32 = 2;
+        let mut privilege = Privilege {
+            count: 1,
+            luid: [0; 2],
+            attributes: ENABLED,
+        };
+        let name = wide("SeTakeOwnershipPrivilege");
+        let mut token = null_mut();
+        // SAFETY: tamponlar cagri boyunca gecerli, token kapatilir.
+        unsafe {
+            if OpenProcessToken(GetCurrentProcess(), ADJUST_PRIVILEGES, &mut token) == 0 {
+                return;
+            }
+            if LookupPrivilegeValueW(null(), name.as_ptr(), &mut privilege.luid) != 0 {
+                AdjustTokenPrivileges(token, 0, &privilege, 0, null_mut(), null_mut());
+            }
+            CloseHandle(token);
+        }
+    }
+
+    fn open(root: Handle, path: &str, access: u32) -> Option<Handle> {
+        let path = wide(path);
+        let mut key = null_mut();
+        // SAFETY: yol sifirla biter, cikis isaretcisi gecerli.
+        let code = unsafe { RegOpenKeyExW(root, path.as_ptr(), 0, access, &mut key) };
+        (code == 0).then_some(key)
+    }
+
+    /// Guvenlik tanimini (SDDL) anahtara yazar.
+    pub fn secure(root: Handle, path: &str, access: u32, what: u32, sddl: &str) {
+        let Some(key) = open(root, path, access) else {
+            return;
+        };
+        let sddl = wide(sddl);
+        let mut descriptor = null_mut();
+        // SAFETY: tanimi Windows ayirir, LocalFree ile birakilir; anahtar kapatilir.
+        unsafe {
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                1,
+                &mut descriptor,
+                null_mut(),
+            ) != 0
+            {
+                RegSetKeySecurity(key, what, descriptor);
+                LocalFree(descriptor);
+            }
+            RegCloseKey(key);
+        }
+    }
+
+    fn subkeys(root: Handle, path: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        let Some(key) = open(root, path, ENUMERATE) else {
+            return names;
+        };
+        // Anahtar adi en fazla 255 karakterdir.
+        let mut name = [0u16; 256];
+        loop {
+            let mut len = name.len() as u32;
+            // SAFETY: tampon gecerli ve boyutu dogru.
+            let code = unsafe {
+                RegEnumKeyExW(
+                    key,
+                    names.len() as u32,
+                    name.as_mut_ptr(),
+                    &mut len,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                )
+            };
+            if code != 0 {
+                break;
+            }
+            names.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+        // SAFETY: anahtar acik.
+        unsafe { RegCloseKey(key) };
+        names
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::util::capture;
+
+        #[test]
+        fn locked_keys_can_be_deleted_after_taking_them() {
+            const HKCU: Handle = 0x8000_0001_u32 as i32 as isize as Handle;
+            let path = format!(r"Software\cwb-test-{}", std::process::id());
+            let key = format!(r"HKCU\{path}");
+            let reg = |args: &[&str]| capture("reg", args).unwrap().status.success();
+            assert!(reg(&["add", &format!(r"{key}\child"), "/f"]));
+            // Yalnizca okunabilir: once alt anahtar, sonra ustu.
+            for p in [format!(r"{path}\child"), path.clone()] {
+                secure(HKCU, &p, WRITE_DAC, DACL, "D:P(A;;KR;;;WD)");
+            }
+            assert!(!reg(&["delete", &key, "/f"]));
+            take(HKCU, &path);
+            assert!(reg(&["delete", &key, "/f"]));
+            assert!(!reg(&["query", &key]));
+        }
+    }
+}

@@ -18,10 +18,12 @@ mod image;
 mod iso;
 mod lang;
 mod latest;
+mod locales;
 mod look;
 mod peek;
 mod plan;
 mod registry;
+mod tools;
 mod updates;
 mod util;
 mod winver;
@@ -56,6 +58,12 @@ enum Cmd {
         /// Bu profili yukle ve dosyayi sil (yonetici olarak yeniden acilista).
         #[arg(long, hide = true)]
         handover: Option<PathBuf>,
+    },
+    /// Open CarlUI Tools: memory integrity, performance settings, Store apps
+    Tools {
+        /// Ayarlari degisecek kullanicinin SID'i (yonetici olarak yeniden acilista).
+        #[arg(long, hide = true)]
+        user: Option<String>,
     },
     /// ISO/WIM icindeki edition listesini goster.
     Editions {
@@ -122,6 +130,10 @@ fn main() {
 fn real_main() -> Result<()> {
     // Argumansiz (cift tiklama): yardim yazip aninda kapanmak yerine arayuzu ac.
     if std::env::args_os().len() <= 1 {
+        // Yeni Windows'un masaustundeki kopya.
+        if tools::is_tools_exe() {
+            return tools::run(None);
+        }
         return gui::run(None);
     }
     let cli = Cli::parse();
@@ -134,6 +146,7 @@ fn real_main() -> Result<()> {
 fn execute(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::Gui { handover } => gui::run(handover),
+        Cmd::Tools { user } => tools::run(user),
         Cmd::Editions { iso, wim, json } => cmd_editions(iso, wim, json),
         Cmd::Inspect { iso, wim, index } => cmd_inspect(iso, wim, index),
         Cmd::Updates {
@@ -381,7 +394,7 @@ fn require_admin() -> Result<()> {
 }
 
 fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
-    let cfg = config::BuildConfig::from_file(config_path)?;
+    let mut cfg = config::BuildConfig::from_file(config_path)?;
 
     // --- On kontroller ---
     util::step(t("On kontroller", "Initial checks"));
@@ -440,6 +453,9 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     // Indirilemiyorsa uzun islem baslamadan belli olsun.
     if cfg.islc && !dry_run {
         extras::download_islc(&cfg.work_dir)?;
+    }
+    if cfg.carlui && cfg.carlui_setup.is_none() && !dry_run {
+        cfg.carlui_setup = Some(extras::download_carlui(&cfg.work_dir)?);
     }
 
     // --- ISO mount + cikar ---
@@ -621,39 +637,27 @@ fn build_inner(
         drop(applier);
 
         // --- CarlUI stage (mount hala acikken) ---
-        if let Some(setup) = &cfg.carlui_setup {
+        if cfg.wants_carlui() {
             util::step(t(
                 "CarlUI kurucusu imaja ekleniyor",
                 "Adding the CarlUI installer to the image",
             ));
-            if !setup.exists() {
-                util::warn(&tr!(
-                    "CarlUI kurucusu bulunamadi: {}",
-                    "CarlUI installer not found: {}",
-                    setup.display()
-                ));
-                report.add(
-                    "carlui",
-                    t("CarlUI ekleme", "Adding CarlUI"),
-                    plan::Status::Failed,
-                    t("kurucu yok", "installer missing"),
-                );
-            } else if dry_run {
-                report.add(
-                    "carlui",
-                    t("CarlUI ekleme", "Adding CarlUI"),
-                    plan::Status::Planned,
-                    &setup.display().to_string(),
-                );
-            } else {
-                carlui::stage_carlui(&work.mnt, setup)?;
-                util::ok("CarlUI-Setup.exe -> Windows\\Setup\\Files");
-                report.add(
-                    "carlui",
-                    t("CarlUI ekleme", "Adding CarlUI"),
-                    plan::Status::Done,
-                    "",
-                );
+            let name = t("CarlUI ekleme", "Adding CarlUI");
+            match &cfg.carlui_setup {
+                Some(setup) if !dry_run => {
+                    carlui::stage_carlui(&work.mnt, setup)?;
+                    util::ok("CarlUI-Setup.exe -> Windows\\Setup\\Files");
+                    report.add("carlui", name, plan::Status::Done, "");
+                }
+                setup => {
+                    let source = match setup {
+                        Some(p) => p.display().to_string(),
+                        None => {
+                            t("son surum indirilecek", "latest release, to be downloaded").into()
+                        }
+                    };
+                    report.add("carlui", name, plan::Status::Planned, &source);
+                }
             }
         }
 
@@ -681,6 +685,24 @@ fn build_inner(
             if cfg.islc {
                 report.add("islc", "ISLC", status, "");
             }
+        }
+
+        // --- Masaustu dosyalari ---
+        for s in extras::shortcuts(cfg, app_ids, tel_ids) {
+            util::info(&tr!(
+                "Masaustune konuyor: {}",
+                "Adding to the desktop: {}",
+                s.file_name()
+            ));
+            if !dry_run {
+                extras::stage_shortcut(&s, &work.mnt)?;
+            }
+            let status = if dry_run {
+                plan::Status::Planned
+            } else {
+                plan::Status::Done
+            };
+            report.add(s.id, &s.file_name(), status, "");
         }
 
         // --- Hive'lari unload et (unmount'tan ONCE) ---
@@ -767,7 +789,7 @@ fn build_inner(
         ));
         let opts = carlui::AutounattendOptions {
             image_index: 1,
-            install_carlui: cfg.carlui_setup.is_some(),
+            install_carlui: cfg.wants_carlui(),
             carlui_wallpaper: cfg.carlui_wallpaper,
             extra_command: extras::first_logon_command(cfg),
             bypass_hw: cfg.unattend.bypass_hw_check,
@@ -778,6 +800,7 @@ fn build_inner(
                 .as_ref()
                 .map(|a| (a.name.clone(), a.password.clone())),
             locale: cfg.unattend.locale.clone(),
+            region: cfg.unattend.region().to_string(),
         };
         let xml = carlui::generate_autounattend(&opts);
         carlui::write_autounattend(&work.iso_extract, &xml)?;

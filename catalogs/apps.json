@@ -9,7 +9,7 @@
       "category": "Tarayıcı",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Windows ile gelen tarayıcı. İmajdan silinir.\n\nKurulumdan sonra bilgisayarda tarayıcı olmaz: başka bir tarayıcının kurulum dosyasını USB belleğe koy. Windows Update ileride Edge'i geri getirebilir.\n\nWebView2 silinmez, çünkü başka programlar onu kullanır.",
+      "description": "Windows ile gelen tarayıcı. İmajdan silinir.\n\nYeni Windows'un masaüstüne \"Tarayıcı indir\" dosyası konur; onunla seçtiğiniz tarayıcıyı indirip kurarsınız. Windows Update ileride Edge'i geri getirebilir.\n\nWebView2 silinmez, çünkü başka programlar onu kullanır.",
       "breaksIfRemoved": [
         "bağlantıların açılması (başka tarayıcı kurulana kadar)",
         "Windows içindeki yalnızca Edge ile açılan yardım ve arama bağlantıları"
@@ -17,7 +17,7 @@
       "en": {
         "name": "Microsoft Edge",
         "category": "Browser",
-        "description": "The browser that comes with Windows. It is deleted from the image.\n\nThe computer will have no browser after setup, so put another browser's installer on a USB stick. Windows Update may bring Edge back later.\n\nWebView2 is not deleted, because other programs use it.",
+        "description": "The browser that comes with Windows. It is deleted from the image.\n\nA \"Download a browser\" file is put on the desktop of the new Windows; use it to download and install the browser you choose. Windows Update may bring Edge back later.\n\nWebView2 is not deleted, because other programs use it.",
         "breaksIfRemoved": [
           "opening links (until another browser is installed)",
           "help and search links inside Windows that only open in Edge"
@@ -829,14 +829,14 @@
       "category": "Xbox",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Oyun içi ekran kaydı ve Win+G çubuğu. Store ve Game Pass oyunlarının oturum açma bileşenleri korunur.",
+      "description": "Oyun içi ekran kaydı ve Win+G çubuğu. Xbox oturum açma bileşenleri ayrı bir seçenektir.",
       "breaksIfRemoved": [
         "Game Bar (Win+G)"
       ],
       "en": {
         "name": "Xbox Game Bar",
         "category": "Xbox",
-        "description": "In-game screen recording and the Win+G bar. The sign-in components for Store and Game Pass games are kept.",
+        "description": "In-game screen recording and the Win+G bar. The Xbox sign-in components are a separate option.",
         "breaksIfRemoved": [
           "Game Bar (Win+G)"
         ]
@@ -878,14 +878,14 @@
       "category": "Xbox",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Oyun mağazası ve Game Pass uygulaması. Oturum açma bileşenleri silinmez.",
+      "description": "Oyun mağazası ve Game Pass uygulaması. Oturum açma bileşenleri ayrı bir seçenektir.",
       "breaksIfRemoved": [
         "Game Pass oyunlarını kurma"
       ],
       "en": {
         "name": "Xbox app",
         "category": "Xbox",
-        "description": "Game store and Game Pass app. The sign-in components are not deleted.",
+        "description": "Game store and Game Pass app. The sign-in components are a separate option.",
         "breaksIfRemoved": [
           "installing Game Pass games"
         ]
@@ -906,6 +906,72 @@
       ],
       "reversible": true,
       "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.xboxsignin",
+      "name": "Xbox oturum açma bileşenleri",
+      "category": "Xbox",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Oyunların Xbox hesabıyla oturum açmak için kullandığı iki paket. Steam ve Epic'teki bazı Microsoft oyunları da bunları ister.",
+      "breaksIfRemoved": [
+        "Xbox hesabı isteyen oyunlara giriş (Minecraft, Forza, Halo, Sea of Thieves gibi)"
+      ],
+      "en": {
+        "name": "Xbox sign-in components",
+        "category": "Xbox",
+        "description": "Two packages that games use to sign in with an Xbox account. Some Microsoft games on Steam and Epic need them too.",
+        "breaksIfRemoved": [
+          "signing in to games that need an Xbox account (such as Minecraft, Forza, Halo and Sea of Thieves)"
+        ]
+      },
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.XboxIdentityProvider"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.Xbox.TCUI"
+        }
+      ],
+      "reversible": true,
+      "reverseNote": "Store'dan tekrar kurulabilir."
+    },
+    {
+      "id": "appx.store",
+      "name": "Microsoft Store",
+      "category": "Mağaza",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows'un uygulama mağazası ve satın alma bileşeni.\n\nKaldırılırsa yeni Windows'un masaüstüne CarlUI Tools konur. Store'un kendisi ve ücretsiz Store uygulamaları oradan kurulabilir; bu yol her Windows sürümünde denenmedi.",
+      "breaksIfRemoved": [
+        "Store'dan uygulama ve oyun kurma, güncelleme",
+        "kaldırılan diğer Windows uygulamalarını Store'dan geri kurma",
+        "Game Pass oyunları"
+      ],
+      "en": {
+        "name": "Microsoft Store",
+        "category": "Store",
+        "description": "The Windows app store and its purchase component.\n\nIf it is removed, CarlUI Tools is put on the desktop of the new Windows. It can install the Store itself and free Store apps; this has not been tried on every Windows version.",
+        "breaksIfRemoved": [
+          "installing and updating apps and games from the Store",
+          "reinstalling other removed Windows apps from the Store",
+          "Game Pass games"
+        ]
+      },
+      "actions": [
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.WindowsStore"
+        },
+        {
+          "type": "appx_remove",
+          "displayNamePrefix": "Microsoft.StorePurchaseApp"
+        }
+      ],
+      "reversible": false,
+      "reverseNote": "CarlUI Tools ya da wsreset -i geri kurabilir, garanti değildir."
     },
     {
       "id": "appx.wallet",
@@ -1379,6 +1445,140 @@
         "appx.people",
         "appx.messaging",
         "appx.wallet"
+      ]
+    },
+    {
+      "id": "carlui-recommend",
+      "name": "CarlUI Recommend",
+      "nameEn": "CarlUI Recommend",
+      "select": [
+        "sys.edge",
+        "appx.bingnews",
+        "appx.bingweather",
+        "appx.bingsearch",
+        "appx.startexperiences",
+        "appx.gethelp",
+        "appx.getstarted",
+        "appx.officehub",
+        "appx.onenote",
+        "appx.solitaire",
+        "appx.stickynotes",
+        "appx.todos",
+        "appx.powerautomate",
+        "appx.feedbackhub",
+        "appx.maps",
+        "appx.yourphone",
+        "appx.crossdevice",
+        "appx.cortana",
+        "appx.3dviewer",
+        "appx.paint3d",
+        "appx.alarms",
+        "appx.soundrecorder",
+        "appx.zunemusic",
+        "appx.zunevideo",
+        "appx.clipchamp",
+        "appx.teams",
+        "appx.skype",
+        "appx.people",
+        "appx.messaging",
+        "appx.commsapps",
+        "appx.devhome",
+        "appx.quickassist",
+        "appx.family",
+        "appx.copilot",
+        "appx.outlookforwindows",
+        "appx.webexperience",
+        "appx.xboxgamebar",
+        "appx.xboxapp",
+        "appx.xboxsignin",
+        "appx.store",
+        "appx.wallet",
+        "appx.calculator",
+        "appx.photos",
+        "appx.camera",
+        "appx.screensketch",
+        "appx.paint",
+        "appx.notepad",
+        "appx.terminal",
+        "cap.wordpad",
+        "cap.quickassist",
+        "cap.stepsrecorder",
+        "cap.wmp",
+        "cap.ie",
+        "cap.mathrecognizer",
+        "cap.faxscan",
+        "cap.powershellise",
+        "cap.mspaint",
+        "cap.notepad",
+        "feat.smb1",
+        "feat.powershellv2"
+      ]
+    },
+    {
+      "id": "carlui-performance",
+      "name": "CarlUI Performance",
+      "nameEn": "CarlUI Performance",
+      "select": [
+        "sys.edge",
+        "appx.bingnews",
+        "appx.bingweather",
+        "appx.bingsearch",
+        "appx.startexperiences",
+        "appx.gethelp",
+        "appx.getstarted",
+        "appx.officehub",
+        "appx.onenote",
+        "appx.solitaire",
+        "appx.stickynotes",
+        "appx.todos",
+        "appx.powerautomate",
+        "appx.feedbackhub",
+        "appx.maps",
+        "appx.yourphone",
+        "appx.crossdevice",
+        "appx.cortana",
+        "appx.3dviewer",
+        "appx.paint3d",
+        "appx.alarms",
+        "appx.soundrecorder",
+        "appx.zunemusic",
+        "appx.zunevideo",
+        "appx.clipchamp",
+        "appx.teams",
+        "appx.skype",
+        "appx.people",
+        "appx.messaging",
+        "appx.commsapps",
+        "appx.devhome",
+        "appx.quickassist",
+        "appx.family",
+        "appx.copilot",
+        "appx.outlookforwindows",
+        "appx.webexperience",
+        "appx.xboxgamebar",
+        "appx.xboxapp",
+        "appx.xboxsignin",
+        "appx.store",
+        "appx.wallet",
+        "appx.calculator",
+        "appx.photos",
+        "appx.camera",
+        "appx.screensketch",
+        "appx.paint",
+        "appx.notepad",
+        "appx.terminal",
+        "cap.wordpad",
+        "cap.quickassist",
+        "cap.stepsrecorder",
+        "cap.wmp",
+        "cap.ie",
+        "cap.mathrecognizer",
+        "cap.faxscan",
+        "cap.powershellise",
+        "cap.mspaint",
+        "cap.notepad",
+        "feat.smb1",
+        "feat.powershellv2"
       ]
     }
   ]

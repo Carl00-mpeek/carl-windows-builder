@@ -36,8 +36,10 @@ pub struct AutounattendOptions {
     pub bypass_nro: bool,
     /// Yerel hesap (ad, parola). Parola bos olabilir.
     pub local_account: Option<(String, String)>,
-    /// Birim/dil (ornegin "tr-TR").
+    /// Arayuz dili (ornegin "tr-TR"); imajda bulunmali.
     pub locale: String,
+    /// Klavye ve bolge bicimi.
+    pub region: String,
 }
 
 impl Default for AutounattendOptions {
@@ -51,6 +53,7 @@ impl Default for AutounattendOptions {
             bypass_nro: false,
             local_account: None,
             locale: "tr-TR".to_string(),
+            region: "tr-TR".to_string(),
         }
     }
 }
@@ -166,6 +169,7 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
     };
 
     let locale = xml_escape(&opts.locale);
+    let region = xml_escape(&opts.region);
     let index = opts.image_index;
 
     format!(
@@ -176,10 +180,10 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
       <SetupUILanguage>
         <UILanguage>{locale}</UILanguage>
       </SetupUILanguage>
-      <InputLocale>{locale}</InputLocale>
-      <SystemLocale>{locale}</SystemLocale>
+      <InputLocale>{region}</InputLocale>
+      <SystemLocale>{region}</SystemLocale>
       <UILanguage>{locale}</UILanguage>
-      <UserLocale>{locale}</UserLocale>
+      <UserLocale>{region}</UserLocale>
     </component>
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
 {pe_runsync_block}      <ImageInstall>
@@ -225,4 +229,22 @@ pub fn write_autounattend(iso_root: &Path, xml: &str) -> Result<()> {
         )
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_can_differ_from_the_windows_language() {
+        let xml = generate_autounattend(&AutounattendOptions {
+            locale: "en-US".into(),
+            region: "tr-TR".into(),
+            ..Default::default()
+        });
+        assert_eq!(xml.matches("<UILanguage>en-US</UILanguage>").count(), 2);
+        for tag in ["InputLocale", "SystemLocale", "UserLocale"] {
+            assert!(xml.contains(&format!("<{tag}>tr-TR</{tag}>")));
+        }
+    }
 }

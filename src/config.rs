@@ -23,6 +23,15 @@ pub struct UnattendCfg {
     pub local_account: Option<LocalAccountCfg>,
     #[serde(default = "locale_default")]
     pub locale: String,
+    /// Klavye ve bolge bicimi; verilmezse `locale` ile ayni.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+}
+
+impl UnattendCfg {
+    pub fn region(&self) -> &str {
+        self.region.as_deref().unwrap_or(&self.locale)
+    }
 }
 
 fn locale_default() -> String {
@@ -72,7 +81,10 @@ pub struct BuildConfig {
     #[serde(default)]
     pub updates_dir: Option<PathBuf>,
 
-    /// CarlUI kurucusu (CarlUI-Setup.exe).
+    /// CarlUI'nin son surumunu indirip imaja ekle; ilk acilista kurulur.
+    #[serde(default)]
+    pub carlui: bool,
+    /// Indirmek yerine kullanilacak CarlUI-Setup.exe.
     #[serde(default)]
     pub carlui_setup: Option<PathBuf>,
     #[serde(default)]
@@ -84,6 +96,9 @@ pub struct BuildConfig {
     /// ISLC'yi indirip imaja ekle; ilk acilista kurulur ve RAM'e gore ayarlanir.
     #[serde(default)]
     pub islc: bool,
+    /// CarlUI Tools'u masaustune koy. Store kaldirilinca bu kapaliyken de konur.
+    #[serde(default)]
+    pub tools: bool,
 
     /// WinSxS temizligi + ResetBase (yalnizca guncelleme sonrasi).
     #[serde(default)]
@@ -130,10 +145,12 @@ impl BuildConfig {
             latest_update: false,
             update_kb: None,
             updates_dir: None,
-            carlui_setup: Some(PathBuf::from(r"C:\CarlUI\CarlUI-Setup.exe")),
+            carlui: true,
+            carlui_setup: None,
             carlui_wallpaper: false,
             power_plan: false,
             islc: false,
+            tools: false,
             cleanup_resetbase: true,
             recompress: Some("max".to_string()),
             label: "CARL_WIN11".to_string(),
@@ -143,8 +160,13 @@ impl BuildConfig {
                 bypass_microsoft_account: true,
                 local_account: None,
                 locale: "tr-TR".to_string(),
+                region: None,
             },
         }
+    }
+
+    pub fn wants_carlui(&self) -> bool {
+        self.carlui || self.carlui_setup.is_some()
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {

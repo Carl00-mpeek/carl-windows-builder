@@ -1,8 +1,10 @@
 # Runs once, at the first sign-in to the new Windows. Started by autounattend.xml.
+# The ISLC file on the desktop runs it again with -Islc to restore the ISLC settings.
 # Keep this file ASCII: Windows PowerShell reads files without a BOM as ANSI.
 param([switch]$PowerPlan, [switch]$Islc)
 
-Start-Transcript -Path (Join-Path $PSScriptRoot 'cwb-first-logon.log') -Force | Out-Null
+# CarlUI Tools runs this script without a file; there is no folder for the log then.
+if ($PSScriptRoot) { Start-Transcript -Path (Join-Path $PSScriptRoot 'cwb-first-logon.log') -Force | Out-Null }
 
 if ($PowerPlan) {
     $plan = 'c4a71f3e-5b0d-4e86-9a52-7d1e6f08b3c9'
@@ -52,11 +54,13 @@ fea3413e-7e05-4911-9a71-700331f1c294 245d8541-3943-4422-b025-13a784f679b7 1
 if ($Islc) {
     $dir = Join-Path $env:ProgramFiles 'ISLC'
     $exe = Join-Path $dir 'Intelligent standby list cleaner ISLC.exe'
-    # Original installer from Wagnardsoft, run silently. /D must come last and unquoted.
-    # Not -Wait: that would also wait for ISLC itself if the installer starts it.
-    $setup = Start-Process (Join-Path $PSScriptRoot 'ISLC-setup.exe') -ArgumentList "/S /D=$dir" -PassThru
-    [void]$setup.WaitForExit(120000)
-    # In case the installer started it: the settings are read at startup.
+    if (-not (Test-Path $exe)) {
+        # Original installer from Wagnardsoft, run silently. /D must come last and unquoted.
+        # Not -Wait: that would also wait for ISLC itself if the installer starts it.
+        $setup = Start-Process (Join-Path $PSScriptRoot 'ISLC-setup.exe') -ArgumentList "/S /D=$dir" -PassThru
+        [void]$setup.WaitForExit(120000)
+    }
+    # ISLC reads its settings at startup, so it must not be running now.
     Get-Process 'Intelligent standby list cleaner ISLC' -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 
@@ -93,4 +97,4 @@ if ($Islc -and (Test-Path $exe)) {
     Start-ScheduledTask -TaskName 'ISLC'
 }
 
-Stop-Transcript | Out-Null
+if ($PSScriptRoot) { Stop-Transcript | Out-Null }

@@ -9,7 +9,7 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Windows'u, sürücüleri ve Store uygulamalarını güncelleyen servisler.\n\nKapat: servisler durur. Hizmetler penceresinden sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Windows'un bileşen kurmak için kullandığı çekirdek servis silinmez, kapalı bırakılır.",
+      "description": "Windows'u, sürücüleri ve Store uygulamalarını güncelleyen servisler.\n\nKapat: servisler durur. Yeni Windows'un masaüstündeki \"Update ve Defender'ı aç\" dosyasıyla sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Windows'un bileşen kurmak için kullandığı çekirdek servis silinmez, kapalı bırakılır.\n\nDefender açık kalırsa virüs tanımlarını doğrudan Microsoft'un koruma merkezinden indirir.",
       "breaksIfRemoved": [
         "güvenlik güncellemeleri",
         "Store'dan uygulama kurma",
@@ -18,7 +18,7 @@
       "en": {
         "name": "Windows Update",
         "category": "System programs",
-        "description": "Services that update Windows, drivers and Store apps.\n\nOff: the services stop. They can be turned back on later in the Services window.\nRemove: the services that start updates and turn themselves back on are deleted, along with their tasks. The core service Windows uses to install components is not deleted, only left off.",
+        "description": "Services that update Windows, drivers and Store apps.\n\nOff: the services stop. They can be turned back on later with the \"Turn on Update and Defender\" file on the desktop of the new Windows.\nRemove: the services that start updates and turn themselves back on are deleted, along with their tasks. The core service Windows uses to install components is not deleted, only left off.\n\nIf Defender stays on, it downloads its virus definitions directly from the Microsoft protection center.",
         "breaksIfRemoved": [
           "security updates",
           "installing apps from the Store",
@@ -48,6 +48,14 @@
           "name": "NoAutoUpdate",
           "kind": "DWORD",
           "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows Defender\\Signature Updates",
+          "name": "FallbackOrder",
+          "kind": "SZ",
+          "value": "MMPC|MicrosoftUpdateServer"
         }
       ],
       "removeActions": [
@@ -115,14 +123,14 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Windows'un virüs koruması.\n\nKapat: koruma servisleri başlamaz, dosyaları kalır.\nKaldır: servisleri, görevleri ve program klasörü silinir.\n\nGüvenlik duvarı ve Windows Güvenliği penceresi her iki durumda da kalır.",
+      "description": "Windows'un virüs koruması.\n\nKapat: koruma servisleri başlamaz, dosyaları kalır. Yeni Windows'un masaüstündeki \"Update ve Defender'ı aç\" dosyasıyla sonradan açılabilir.\nKaldır: servisleri, görevleri ve program klasörü silinir.\n\nGüvenlik duvarı ve Windows Güvenliği penceresi her iki durumda da kalır.",
       "breaksIfRemoved": [
         "virüslere karşı gerçek zamanlı koruma (yerine başka bir antivirüs kurun)"
       ],
       "en": {
         "name": "Microsoft Defender Antivirus",
         "category": "System programs",
-        "description": "Virus protection in Windows.\n\nOff: the protection services do not start, their files stay.\nRemove: the services, tasks and program folder are deleted.\n\nThe firewall and the Windows Security window stay in both cases.",
+        "description": "Virus protection in Windows.\n\nOff: the protection services do not start, their files stay. They can be turned back on later with the \"Turn on Update and Defender\" file on the desktop of the new Windows.\nRemove: the services, tasks and program folder are deleted.\n\nThe firewall and the Windows Security window stay in both cases.",
         "breaksIfRemoved": [
           "real-time protection against viruses (install another antivirus instead)"
         ]
@@ -900,6 +908,56 @@
         "tel.tailored",
         "tel.contentdelivery",
         "tel.input"
+      ]
+    },
+    {
+      "id": "carlui-recommend",
+      "name": "CarlUI Recommend",
+      "nameEn": "CarlUI Recommend",
+      "select": [
+        "tel.policies",
+        "tel.limitwin11",
+        "tel.diagtrack",
+        "tel.dmwappush",
+        "tel.appcompat",
+        "tel.ceip",
+        "tel.wer",
+        "tel.devicecensus",
+        "tel.feedback",
+        "tel.advertising",
+        "tel.activityfeed",
+        "tel.tailored",
+        "tel.contentdelivery",
+        "tel.input",
+        "tel.edge",
+        "sys.windowsupdate"
+      ]
+    },
+    {
+      "id": "carlui-performance",
+      "name": "CarlUI Performance",
+      "nameEn": "CarlUI Performance",
+      "select": [
+        "sys.windowsupdate",
+        "sys.defender",
+        "sys.onedrive",
+        "sys.autoupdate",
+        "sys.driverupdate",
+        "tel.policies",
+        "tel.limitwin11",
+        "tel.diagtrack",
+        "tel.dmwappush",
+        "tel.appcompat",
+        "tel.ceip",
+        "tel.wer",
+        "tel.devicecensus",
+        "tel.feedback",
+        "tel.advertising",
+        "tel.activityfeed",
+        "tel.tailored",
+        "tel.contentdelivery",
+        "tel.input",
+        "tel.edge"
       ]
     }
   ]

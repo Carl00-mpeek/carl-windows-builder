@@ -315,6 +315,29 @@ mod tests {
     }
 
     #[test]
+    fn carlui_presets_select_what_they_promise() {
+        let apps = Catalog::from_str(BUILTIN_APPS).unwrap();
+        let tel = Catalog::from_str(BUILTIN_TELEMETRY).unwrap();
+        let select = |cat: &Catalog, id: &str| {
+            let p = cat.presets.iter().find(|p| p.id == id).unwrap();
+            assert!(p.select.iter().all(|s| cat.find(s).is_some()));
+            p.select.clone()
+        };
+        let all = |cat: &Catalog| cat.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        for id in ["carlui-recommend", "carlui-performance"] {
+            assert_eq!(select(&apps, id), all(&apps));
+        }
+        assert_eq!(select(&tel, "carlui-performance"), all(&tel));
+        let recommend = select(&tel, "carlui-recommend");
+        assert!(recommend.iter().any(|i| i == "sys.windowsupdate"));
+        assert!(!recommend.iter().any(|i| i == "sys.defender"));
+        assert!(all(&tel)
+            .iter()
+            .filter(|i| i.starts_with("tel."))
+            .all(|i| recommend.contains(i)));
+    }
+
+    #[test]
     fn items_without_applies_to_match_every_windows() {
         let cat = Catalog::from_str(BUILTIN_APPS).unwrap();
         let news = cat.find("appx.bingnews").unwrap();
