@@ -16,6 +16,7 @@ Son sürüm [Releases sayfasında](https://github.com/Carl00-mpeek/carl-windows-
 
 | Dosya | Kullanım |
 |---|---|
+| `cwb-setup-x64.exe` | Kurulum dosyası |
 | `cwb-portable-x64.exe` | Tek dosya, kurulum gerekmez |
 | `cwb-portable-x64.zip` | Kataloglar, README'ler ve lisans metinleriyle birlikte taşınabilir sürüm |
 
@@ -58,6 +59,10 @@ lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.
    basın. Güncel ISO orijinalin yanına kaydedilir ve otomatik olarak yeniden okunur.
 4. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
 5. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın.
+
+**Önerilen sıra:** ISO'yu güncelleyecekseniz önce 3. adımı yapın, diğer değişiklikleri
+güncellenmiş ISO üzerinde yapın. Sonuç daha temiz olur, çünkü sonradan eklenen bir
+güncelleme kaldırdığınız uygulamaları ve ayarları geri getirebilir.
 
 Dil (Türkçe / English) sol alttan değişir.
 

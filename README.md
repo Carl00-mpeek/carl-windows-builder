@@ -17,6 +17,7 @@ Get the latest version from the
 
 | File | Use |
 |---|---|
+| `cwb-setup-x64.exe` | Installer |
 | `cwb-portable-x64.exe` | Single file, no installation |
 | `cwb-portable-x64.zip` | Portable version with the catalogs, READMEs and license texts |
 
@@ -60,6 +61,10 @@ download separately, where it comes from and its license, and the libraries in `
    ISO**. The updated ISO is saved next to the original and read again automatically.
 4. On **Apps**, **System** and **Setup**, turn items on and off.
 5. On **Build**, press **Dry run** first, then **Build ISO**.
+
+**Recommended order:** if you want to update the ISO, do step 3 first and make your other
+changes on the updated ISO. This gives a cleaner result, because an update added later can
+bring back apps and settings you removed.
 
 The language (Türkçe / English) is at the bottom left.
 

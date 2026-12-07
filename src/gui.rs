@@ -819,6 +819,15 @@ impl App {
                         list.version
                     ),
                 );
+                look::dim(
+                    ui,
+                    t(
+                        "Önerilen sıra: ISO'yu güncelleyecekseniz önce güncellemeyi ekleyin, diğer \
+                         değişiklikleri güncellenmiş ISO üzerinde yapın. Sonuç daha temiz olur.",
+                        "Recommended order: if you want to update the ISO, add the update first and make \
+                         your other changes on the updated ISO. This gives a cleaner result.",
+                    ),
+                );
                 let tiles: Vec<_> = list
                     .offers
                     .iter()
