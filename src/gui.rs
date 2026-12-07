@@ -6,6 +6,7 @@
 use crate::catalog::{self, Catalog, Item, Risk};
 use crate::config::{BuildConfig, LocalAccountCfg, UnattendCfg};
 use crate::dism::ImageEntry;
+use crate::extras;
 use crate::lang::{self, t, Lang};
 use crate::latest::{Offer, UpdateList};
 use crate::look::{self, icon};
@@ -104,6 +105,9 @@ struct Form {
     updates_dir: String,
     carlui_setup: String,
     carlui_wallpaper: bool,
+    power_plan: bool,
+    islc: bool,
+    islc_dir: String,
     cleanup: bool,
     recompress: bool,
     unattend: bool,
@@ -128,6 +132,9 @@ impl Form {
             updates_dir: String::new(),
             carlui_setup: String::new(),
             carlui_wallpaper: false,
+            power_plan: false,
+            islc: false,
+            islc_dir: installed_islc(),
             cleanup: true,
             recompress: true,
             unattend: false,
@@ -165,6 +172,8 @@ impl Form {
             updates_dir: opt_path(&self.updates_dir),
             carlui_setup: opt_path(&self.carlui_setup),
             carlui_wallpaper: self.carlui_wallpaper,
+            power_plan: self.power_plan,
+            islc_dir: self.islc.then(|| self.islc_dir.trim().into()),
             cleanup_resetbase: self.cleanup,
             recompress: self.recompress.then(|| "max".to_string()),
             label: self.label.trim().to_string(),
@@ -204,6 +213,12 @@ impl Form {
             updates_dir: show(cfg.updates_dir),
             carlui_setup: show(cfg.carlui_setup),
             carlui_wallpaper: cfg.carlui_wallpaper,
+            power_plan: cfg.power_plan,
+            islc: cfg.islc_dir.is_some(),
+            islc_dir: cfg
+                .islc_dir
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(installed_islc),
             cleanup: cfg.cleanup_resetbase,
             recompress: cfg.recompress.is_some(),
             unattend: cfg.unattend.enabled,
@@ -240,10 +255,23 @@ impl Form {
             ))
         } else if !self.carlui_setup.trim().is_empty() && !self.unattend {
             Some(t("CarlUI'nin kurulabilmesi için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "To install CarlUI, turn on the automatic setup options on the Setup tab."))
+        } else if (self.power_plan || self.islc) && !self.unattend {
+            Some(t("Güç planı ve ISLC için Kurulum sekmesinde otomatik kurulum ayarlarını açın.", "For the power plan and ISLC, turn on the automatic setup options on the Setup tab."))
+        } else if self.islc && !extras::is_islc_dir(Path::new(self.islc_dir.trim())) {
+            Some(t(
+                "Kurulum sekmesinden ISLC'nin kurulu olduğu klasörü seçin.",
+                "On the Setup tab, choose the folder where ISLC is installed.",
+            ))
         } else {
             None
         }
     }
+}
+
+/// Baslamadan once onay bekleyen is.
+enum Pending {
+    Build,
+    Update(Offer),
 }
 
 struct App {
@@ -266,7 +294,9 @@ struct App {
     log: Vec<String>,
     /// (basarili mi, mesaj)
     status: Option<(bool, String)>,
-    confirm_build: bool,
+    confirm: Option<Pending>,
+    /// Onay penceresindeki lisans kutusu; pencere her acildiginda bos baslar.
+    accepted: bool,
     tx: Sender<Event>,
     rx: Receiver<Event>,
 }
@@ -290,7 +320,8 @@ impl App {
             job: Job::Idle,
             log: Vec::new(),
             status: None,
-            confirm_build: false,
+            confirm: None,
+            accepted: false,
             tx,
             rx,
         })
@@ -471,9 +502,12 @@ impl App {
 
         let mut cmd = self_command()?;
         cmd.arg("build").arg("--config").arg(&cfg_path);
-        if dry_run {
-            cmd.arg("--dry-run");
-        }
+        // Arayuz gercek islemi yalnizca onay penceresinden baslatir.
+        cmd.arg(if dry_run {
+            "--dry-run"
+        } else {
+            "--accept-licenses"
+        });
         let spawned = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
         let mut child = match spawned {
             Ok(c) => c,
@@ -867,7 +901,7 @@ impl App {
             self.find_updates(ui.ctx());
         }
         if let Some(offer) = add {
-            self.start_update(ui.ctx(), offer);
+            self.ask(Pending::Update(offer));
         }
     }
 
@@ -998,6 +1032,38 @@ impl App {
             );
         });
 
+        look::section(ui, t("Performans", "Performance"));
+        look::switch(
+            ui,
+            &mut f.power_plan,
+            t("CarlUI - Performance güç planı", "CarlUI - Performance power plan"),
+            t("İlk açılışta eklenir ve etkinleştirilir. Fişe takılıyken işlemci, disk ve USB güç tasarrufu yapmaz, ekran kapanmaz; daha çok elektrik harcar. Pilde Dengeli plan gibi çalışır.", "Added and turned on at first sign-in. While plugged in, the processor, disk and USB do not save power and the screen stays on, which uses more electricity. On battery it works like Balanced."),
+        );
+        look::switch(
+            ui,
+            &mut f.islc,
+            t("ISLC'yi ekle ve başlangıçta çalıştır", "Add ISLC and run it at startup"),
+            t("Bekleme listesindeki belleği temizler. Ayarı ilk açılışta o bilgisayarın RAM'ine göre yapılır: boş bellek RAM'in yarısının altına inince ve bekleme listesi 1024 MB'ı geçince temizler.", "Clears memory held in the standby list. It is set up at first sign-in for the RAM of that PC: it clears when free memory is below half of the RAM and the standby list is above 1024 MB."),
+        );
+        if f.islc {
+            look::card(ui, |ui| {
+                path_row(
+                    ui,
+                    &mut f.islc_dir,
+                    t("ISLC klasörü", "ISLC folder"),
+                    || rfd::FileDialog::new().pick_folder(),
+                );
+                look::dim(
+                    ui,
+                    t(
+                        "ISLC bu programla gelmez. Wagnardsoft'un sitesinden indirip kurun, sonra kurulu olduğu klasörü seçin.",
+                        "ISLC does not come with this program. Download and install it from Wagnardsoft, then choose its folder.",
+                    ),
+                );
+                ui.hyperlink_to("wagnardsoft.com", "https://www.wagnardsoft.com");
+            });
+        }
+
         look::section(ui, "CarlUI");
         look::card(ui, |ui| {
             path_row(
@@ -1107,7 +1173,7 @@ impl App {
                 )
                 .clicked()
             {
-                self.confirm_build = true;
+                self.ask(Pending::Build);
             }
             let test =
                 look::button(icon::TEST, t("Deneme yap", "Dry run")).min_size([120.0, 36.0].into());
@@ -1162,15 +1228,45 @@ impl App {
         });
     }
 
+    fn ask(&mut self, what: Pending) {
+        self.accepted = false;
+        self.confirm = Some(what);
+    }
+
     fn confirm_window(&mut self, ctx: &egui::Context) {
-        if !self.confirm_build {
+        let Some(pending) = self.confirm.take() else {
             return;
+        };
+        let (out, build) = match &pending {
+            Pending::Build => (PathBuf::from(self.form.out_iso.trim()), true),
+            Pending::Update(o) => (
+                updated_iso_path(Path::new(self.form.iso_in.trim()), &o.kb),
+                false,
+            ),
+        };
+        let mut software = vec![t("Windows (Microsoft)", "Windows (Microsoft)")];
+        if !build || !self.form.updates_dir.trim().is_empty() {
+            software.push(t(
+                "Windows güncellemeleri (Microsoft)",
+                "Windows updates (Microsoft)",
+            ));
         }
-        let out = Path::new(self.form.out_iso.trim()).to_path_buf();
+        if build && !self.form.carlui_setup.trim().is_empty() {
+            software.push("CarlUI (MIT)");
+        }
+        if build && self.form.islc {
+            software.push("ISLC (Wagnardsoft)");
+        }
+        let (mut start, mut cancel) = (false, false);
         let modal = egui::Modal::new("confirm".into()).show(ctx, |ui| {
             ui.set_width(440.0);
             ui.label(
-                RichText::new(t("ISO oluşturulsun mu?", "Build the ISO?")).font(look::bold(18.0)),
+                RichText::new(if build {
+                    t("ISO oluşturulsun mu?", "Build the ISO?")
+                } else {
+                    t("Güncelleme eklensin mi?", "Add the update?")
+                })
+                .font(look::bold(18.0)),
             );
             ui.label(tr!("Kaydedilecek yer: {}", "Save to: {}", out.display()));
             if out.exists() {
@@ -1183,7 +1279,7 @@ impl App {
                 );
             }
             for item in &self.privacy.items {
-                if item.risk == Risk::High && self.form.privacy.contains(&item.id) {
+                if build && item.risk == Risk::High && self.form.privacy.contains(&item.id) {
                     let how = if self.form.purge.contains(&item.id) {
                         t("kaldırılacak", "will be removed")
                     } else {
@@ -1199,24 +1295,50 @@ impl App {
                     "This can take a while. Try the new ISO in a virtual machine first.",
                 ),
             );
+            look::section(ui, t("Üçüncü taraf lisansları", "Third-party licenses"));
+            ui.label(tr!(
+                "Bu işlemde kullanılanlar: {}. Her biri kendi lisans koşullarına tabidir.",
+                "Used in this build: {}. Each has its own license terms.",
+                software.join(", ")
+            ));
+            look::dim(
+                ui,
+                t(
+                    "Oluşan ISO kendi kullanımınız içindir; başkalarına dağıtmayın.",
+                    "The new ISO is for your own use. Do not distribute it to others.",
+                ),
+            );
+            ui.hyperlink_to(
+                t("Lisansları aç", "Open the licenses"),
+                extras::LICENSES_URL,
+            );
+            ui.checkbox(
+                &mut self.accepted,
+                t(
+                    "Lisans koşullarını okudum ve kabul ediyorum.",
+                    "I have read and accept the license terms.",
+                ),
+            );
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui
-                    .add(look::primary(icon::PLAY, t("Başlat", "Start")))
-                    .clicked()
-                {
-                    self.confirm_build = false;
-                    self.start_build(ctx, false);
-                }
-                let cancel =
+                start = ui
+                    .add_enabled(
+                        self.accepted,
+                        look::primary(icon::PLAY, t("Kabul et ve başlat", "Accept and start")),
+                    )
+                    .clicked();
+                let button =
                     egui::Button::new(t("Vazgeç", "Cancel")).min_size([100.0, 36.0].into());
-                if ui.add(cancel).clicked() {
-                    self.confirm_build = false;
-                }
+                cancel = ui.add(button).clicked();
             });
         });
-        if modal.should_close() {
-            self.confirm_build = false;
+        if start {
+            match pending {
+                Pending::Build => self.start_build(ctx, false),
+                Pending::Update(offer) => self.start_update(ctx, offer),
+            }
+        } else if !cancel && !modal.should_close() {
+            self.confirm = Some(pending);
         }
     }
 
@@ -1497,11 +1619,22 @@ fn update_config(form: &Form, kb: &str, out: &Path) -> BuildConfig {
         updates_dir: None,
         carlui_setup: None,
         carlui_wallpaper: false,
+        power_plan: false,
+        islc_dir: None,
         // Temizlik ve sikistirma asil olusturmada yapilir.
         cleanup_resetbase: false,
         recompress: None,
         unattend: UnattendCfg::default(),
         ..form.to_config()
+    }
+}
+
+/// Bu PC'de kurulu ISLC klasoru; yoksa bos.
+fn installed_islc() -> String {
+    if extras::is_islc_dir(Path::new(extras::ISLC_DIR)) {
+        extras::ISLC_DIR.into()
+    } else {
+        String::new()
     }
 }
 
@@ -1701,6 +1834,9 @@ mod tests {
         form.purge.insert("sys.defender".into());
         form.edition_index = Some(6);
         form.user = "carl".into();
+        form.power_plan = true;
+        form.islc = true;
+        form.islc_dir = r"D:\ISLC".into();
 
         let json = serde_json::to_string(&form.to_config()).unwrap();
         let back = Form::from_config(serde_json::from_str(&json).unwrap(), &apps, &privacy);
@@ -1712,6 +1848,8 @@ mod tests {
         assert_eq!(back.purge, form.purge);
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
+        assert!(back.power_plan && back.islc);
+        assert_eq!(back.islc_dir, form.islc_dir);
     }
 
     #[test]
@@ -1723,6 +1861,8 @@ mod tests {
         form.edition_index = Some(4);
         form.purge.insert("sys.defender".into());
         form.unattend = true;
+        form.power_plan = true;
+        form.islc = true;
         form.user = "carl".into();
 
         let out = updated_iso_path(Path::new(&form.iso_in), "KB5066791");
@@ -1733,6 +1873,7 @@ mod tests {
         assert!(cfg.remove_apps.is_empty() && cfg.apps_preset.is_none());
         assert!(cfg.telemetry.is_empty() && cfg.telemetry_preset.is_none());
         assert!(cfg.purge.is_empty());
+        assert!(!cfg.power_plan && cfg.islc_dir.is_none());
         assert!(!cfg.unattend.enabled && cfg.unattend.local_account.is_none());
         // Asil olusturma guncellemeyi ikinci kez eklememeli.
         assert!(!form.to_config().latest_update);

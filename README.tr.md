@@ -32,6 +32,8 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
   başka hiçbir şey değişmeden önce ekler
 - Bir klasördeki kendi `.msu` / `.cab` güncellemelerinizi ekler
 - CarlUI'ı ekler ve ilk açılışta kurar
+- **CarlUI - Performance** güç planını ekler ve ilk açılışta etkinleştirir
+- ISLC'yi sizdeki kopyadan ekler, oturum açılınca başlatır ve bilgisayarın RAM'ine göre ayarlar
 - `autounattend.xml` yazar: sürüm, dil, yerel hesap, isteğe bağlı olarak Windows 11
   donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
 - İmajı temizler ve yeniden sıkıştırır
@@ -58,7 +60,8 @@ lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.
 3. İsteğe bağlı: ISO için bulunan güncellemelerden birini seçip **İndir ve ISO'ya ekle**'ye
    basın. Güncel ISO orijinalin yanına kaydedilir ve otomatik olarak yeniden okunur.
 4. **Uygulamalar**, **Sistem** ve **Kurulum** sayfalarında istediklerinizi açıp kapatın.
-5. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın.
+5. **Oluştur** sayfasında önce **Deneme yap**'a, sonra **ISO oluştur**'a basın. İşlem,
+   kullanılan üçüncü taraf yazılımların lisans koşullarını kabul edince başlar.
 
 **Önerilen sıra:** ISO'yu güncelleyecekseniz önce 3. adımı yapın, diğer değişiklikleri
 güncellenmiş ISO üzerinde yapın. Sonuç daha temiz olur, çünkü sonradan eklenen bir
@@ -75,9 +78,12 @@ cwb apps
 cwb telemetry
 cwb sample-config --out build.json
 cwb build --config build.json --dry-run
-cwb build --config build.json
+cwb build --config build.json --accept-licenses
 cwb cleanup
 ```
+
+`--accept-licenses`, kullanılan üçüncü taraf yazılımların lisans koşullarını okuyup kabul
+ettiğiniz anlamına gelir, bkz. [THIRD-PARTY.md](THIRD-PARTY.md). Olmadan yalnızca deneme yapılabilir.
 
 `cwb cleanup`, yarım kalan bir işlemden kalan bağlamaları temizler. Çıktı dilini
 `--lang tr` ya da `--lang en` ile seçebilirsiniz.
@@ -99,6 +105,8 @@ cwb cleanup
 | `update_kb` | `latest_update` ile: en yenisi yerine bu güncellemeyi ekler, örn. `"KB5066791"` |
 | `updates_dir` | Kendi `.msu` / `.cab` dosyalarınızın klasörü |
 | `carlui_setup` | `CarlUI-Setup.exe` yolu |
+| `power_plan` | CarlUI - Performance güç planını ekler. `unattend` gerekir |
+| `islc_dir` | ISLC'nin kurulu olduğu klasör, örn. `"C:\\Program Files\\ISLC"`. `unattend` gerekir |
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
 | `unattend` | `autounattend.xml` seçenekleri |
 
@@ -106,6 +114,7 @@ cwb cleanup
 
 - Gerçek bir ISO ile baştan sona oluşturma henüz doğrulanmadı. Yeni ISO'yu mutlaka önce
   sanal makinede deneyin.
+- CarlUI - Performance fişe takılıyken daha çok elektrik harcar. Pilde Dengeli plan gibi çalışır.
 - Güncelleme seçeneği aynı Windows sürümünde kalır; 10'u 11'e, 23H2'yi 24H2'ye çevirmez.
   Windows 10, ESU aboneliği istemeyen son güncellemesi olan KB5066791'de durur.
 - Windows 11 24H2 ve sonrasını güncellemek için güncel bir DISM gerekir (Windows'un

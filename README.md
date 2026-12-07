@@ -33,6 +33,8 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
   and adds it before anything else is changed
 - Adds your own `.msu` / `.cab` updates from a folder
 - Adds CarlUI and installs it at first sign-in
+- Adds the **CarlUI - Performance** power plan and turns it on at first sign-in
+- Adds ISLC from your own copy, starts it at sign-in and sets it up for the RAM of the PC
 - Writes `autounattend.xml`: edition, language, local account, and optional skipping
   of the Windows 11 hardware check and the Microsoft account requirement
 - Cleans up and recompresses the image
@@ -60,7 +62,8 @@ download separately, where it comes from and its license, and the libraries in `
 3. Optional: pick one of the updates found for the ISO and press **Download and add to
    ISO**. The updated ISO is saved next to the original and read again automatically.
 4. On **Apps**, **System** and **Setup**, turn items on and off.
-5. On **Build**, press **Dry run** first, then **Build ISO**.
+5. On **Build**, press **Dry run** first, then **Build ISO**. The build starts after
+   you accept the license terms of the third-party software it uses.
 
 **Recommended order:** if you want to update the ISO, do step 3 first and make your other
 changes on the updated ISO. This gives a cleaner result, because an update added later can
@@ -77,9 +80,12 @@ cwb apps
 cwb telemetry
 cwb sample-config --out build.json
 cwb build --config build.json --dry-run
-cwb build --config build.json
+cwb build --config build.json --accept-licenses
 cwb cleanup
 ```
+
+`--accept-licenses` means that you have read and accept the license terms of the third-party
+software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run is possible.
 
 `cwb cleanup` clears mounts left behind by an interrupted build. Add `--lang en` or
 `--lang tr` to choose the output language.
@@ -101,6 +107,8 @@ cwb cleanup
 | `update_kb` | With `latest_update`: add this update instead of the latest, e.g. `"KB5066791"` |
 | `updates_dir` | Folder with your own `.msu` / `.cab` files |
 | `carlui_setup` | Path to `CarlUI-Setup.exe` |
+| `power_plan` | Add the CarlUI - Performance power plan. Needs `unattend` |
+| `islc_dir` | Folder where ISLC is installed, e.g. `"C:\\Program Files\\ISLC"`. Needs `unattend` |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |
 
@@ -108,6 +116,7 @@ cwb cleanup
 
 - A full build with a real ISO has not been verified yet. Always try the new ISO in
   a virtual machine first.
+- CarlUI - Performance uses more electricity while plugged in. On battery it works like Balanced.
 - The update option stays on the same Windows version; it does not turn 10 into 11 or
   23H2 into 24H2. Windows 10 stops at KB5066791, its last update without an ESU
   subscription.

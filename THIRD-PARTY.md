@@ -12,6 +12,15 @@ Bunların hiçbiri bu depoda ya da `cwb.exe` içinde yoktur. Yalnızca aşağıd
 | [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install), only "Deployment Tools" / yalnızca "Deployment Tools" | Optional. `oscdimg` makes the ISO boot on BIOS as well as UEFI; its newer DISM can update Windows 11 24H2 and later. / İsteğe bağlı. `oscdimg` ile ISO, UEFI yanında BIOS ile de açılır; yeni DISM, Windows 11 24H2 ve sonrasını güncelleyebilir. | You / Siz | Proprietary, Microsoft Software License Terms / Tescilli, Microsoft lisans koşulları |
 | Windows updates / Windows güncellemeleri, [Microsoft Update Catalog](https://www.catalog.update.microsoft.com) | Optional / İsteğe bağlı | cwb, only after you press the download button or set `latest_update` / cwb, yalnızca indirme düğmesine basarsanız ya da `latest_update` açıksa | Proprietary, Microsoft; the terms of your Windows license apply / Tescilli, Microsoft; Windows lisansınızın koşulları geçerlidir |
 | [CarlUI](https://github.com/Carl00-mpeek/CarlUI) | Optional / İsteğe bağlı | You / Siz | MIT |
+| [ISLC](https://www.wagnardsoft.com/content/Download-Intelligent-standby-list-cleaner-ISLC-1048) (Intelligent standby list cleaner) | Optional / İsteğe bağlı | You / Siz | Proprietary freeware, Wagnardsoft; the license is in its folder. cwb only copies your own installed copy into your ISO. / Tescilli, ücretsiz, Wagnardsoft; lisansı kendi klasöründedir. cwb yalnızca sizde kurulu kopyayı ISO'nuza ekler. |
+
+By building an ISO with cwb you accept the license terms of the software you use from this table. The ISO contains that software, so keep it for your own use and do not distribute it.
+
+cwb ile ISO oluşturduğunuzda bu tablodan kullandığınız yazılımların lisans koşullarını kabul etmiş olursunuz. ISO bu yazılımları içerir; kendi kullanımınız içindir, dağıtmayın.
+
+The values of the CarlUI - Performance power plan are based on the "Ultra Performance" plan of [Revision](https://revi.cc). No Revision files are included. cwb is not affiliated with Revision, Wagnardsoft or Microsoft.
+
+CarlUI - Performance güç planının değerleri [Revision](https://revi.cc)'ın "Ultra Performance" planına dayanır. Revision dosyası içermez. cwb'nin Revision, Wagnardsoft ya da Microsoft ile bağlantısı yoktur.
 
 cwb also runs tools that are already part of Windows (DISM, PowerShell, curl, reg). They are not distributed with it.
 

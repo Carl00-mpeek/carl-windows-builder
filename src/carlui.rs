@@ -28,6 +28,8 @@ pub struct AutounattendOptions {
     pub install_carlui: bool,
     /// CarlUI duvar kagidini da uygula.
     pub carlui_wallpaper: bool,
+    /// CarlUI'den once calisacak ek komut (guc plani, ISLC).
+    pub extra_command: Option<String>,
     /// Win11 donanim kontrolu bypass (TPM/SecureBoot/RAM/CPU).
     pub bypass_hw: bool,
     /// Microsoft hesabi zorunlulugunu atla (yerel hesapla devam).
@@ -44,6 +46,7 @@ impl Default for AutounattendOptions {
             image_index: 1,
             install_carlui: true,
             carlui_wallpaper: false,
+            extra_command: None,
             bypass_hw: false,
             bypass_nro: false,
             local_account: None,
@@ -105,24 +108,38 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
         String::new()
     };
 
-    // oobeSystem: FirstLogonCommands (CarlUI).
-    let mut first_logon = String::new();
+    // oobeSystem: FirstLogonCommands (ekler, CarlUI).
+    let mut commands = Vec::new();
+    if let Some(cmd) = &opts.extra_command {
+        commands.push((cmd.clone(), "Carl Windows Builder"));
+    }
     if opts.install_carlui {
         let wp = if opts.carlui_wallpaper {
             " --wallpaper"
         } else {
             ""
         };
-        first_logon = format!(
-            r#"      <FirstLogonCommands>
-        <SynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <CommandLine>"C:\Windows\Setup\Files\CarlUI-Setup.exe" --headless{wp}</CommandLine>
-          <Description>CarlUI sessiz kurulum</Description>
+        commands.push((
+            format!(r#""C:\Windows\Setup\Files\CarlUI-Setup.exe" --headless{wp}"#),
+            "CarlUI sessiz kurulum",
+        ));
+    }
+    let mut first_logon = String::new();
+    for (i, (command, about)) in commands.iter().enumerate() {
+        let order = i + 1;
+        let command = xml_escape(command);
+        first_logon.push_str(&format!(
+            r#"        <SynchronousCommand wcm:action="add">
+          <Order>{order}</Order>
+          <CommandLine>{command}</CommandLine>
+          <Description>{about}</Description>
         </SynchronousCommand>
-      </FirstLogonCommands>
 "#
-        );
+        ));
+    }
+    if !first_logon.is_empty() {
+        first_logon =
+            format!("      <FirstLogonCommands>\n{first_logon}      </FirstLogonCommands>\n");
     }
 
     // oobeSystem: yerel hesap.

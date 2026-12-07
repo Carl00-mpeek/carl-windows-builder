@@ -11,6 +11,7 @@ mod carlui;
 mod catalog;
 mod config;
 mod dism;
+mod extras;
 mod guard;
 mod gui;
 mod image;
@@ -102,6 +103,9 @@ enum Cmd {
         /// Hicbir degisiklik yapma; yalnizca plani uret.
         #[arg(long)]
         dry_run: bool,
+        /// Accept the license terms of the third-party software used (see THIRD-PARTY.md)
+        #[arg(long)]
+        accept_licenses: bool,
     },
     /// Kesinti sonrasi yarim kalan mount noktalarini temizle.
     Cleanup,
@@ -149,7 +153,20 @@ fn execute(cmd: Cmd) -> Result<()> {
             ));
             Ok(())
         }
-        Cmd::Build { config, dry_run } => run_build(&config, dry_run),
+        Cmd::Build {
+            config,
+            dry_run,
+            accept_licenses,
+        } => {
+            if !dry_run && !accept_licenses {
+                return Err(anyhow!(tr!(
+                    "ISO olusturmak icin ucuncu taraf yazilimlarin lisans kosullarini kabul etmelisiniz. Kosullar: {}\nKabul ediyorsaniz komuta --accept-licenses ekleyin.",
+                    "To build an ISO you must accept the license terms of the third-party software. Terms: {}\nIf you accept them, add --accept-licenses to the command.",
+                    extras::LICENSES_URL
+                )));
+            }
+            run_build(&config, dry_run)
+        }
         Cmd::Cleanup => {
             dism::cleanup_mountpoints()?;
             util::ok(t("Mount noktalari temizlendi.", "Mount points cleaned up."));
@@ -385,6 +402,7 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
             )));
         }
     }
+    extras::check(&cfg)?;
     if dism::using_adk_dism() {
         util::ok(t(
             "ADK DISM bulundu (surum uyumu icin iyi).",
@@ -635,6 +653,32 @@ fn build_inner(
             }
         }
 
+        // --- Guc plani ve ISLC ---
+        if extras::first_logon_command(cfg).is_some() {
+            util::step(t(
+                "Guc plani / ISLC imaja ekleniyor",
+                "Adding the power plan / ISLC to the image",
+            ));
+            if !dry_run {
+                extras::stage(cfg, &work.mnt)?;
+            }
+            let status = if dry_run {
+                plan::Status::Planned
+            } else {
+                plan::Status::Done
+            };
+            if cfg.power_plan {
+                let name = t(
+                    "CarlUI - Performance guc plani",
+                    "CarlUI - Performance power plan",
+                );
+                report.add("power_plan", name, status, "");
+            }
+            if cfg.islc_dir.is_some() {
+                report.add("islc", "ISLC", status, "");
+            }
+        }
+
         // --- Hive'lari unload et (unmount'tan ONCE) ---
         util::step(t(
             "Registry hive'lari unload ediliyor",
@@ -721,6 +765,7 @@ fn build_inner(
             image_index: 1,
             install_carlui: cfg.carlui_setup.is_some(),
             carlui_wallpaper: cfg.carlui_wallpaper,
+            extra_command: extras::first_logon_command(cfg),
             bypass_hw: cfg.unattend.bypass_hw_check,
             bypass_nro: cfg.unattend.bypass_microsoft_account,
             local_account: cfg
