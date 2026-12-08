@@ -17,14 +17,30 @@ use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+/// ADK "Deployment Tools" icindeki bir dosya; ADK baska klasore kurulmus olabilir.
+pub fn adk_tool(file: &str) -> Option<PathBuf> {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let root = ROOT.get_or_init(|| {
+        util::powershell(
+            r"[string](Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots' -ErrorAction SilentlyContinue).KitsRoot10",
+        )
+        .ok()
+        .map(|s| PathBuf::from(s.trim()))
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10"))
+    });
+    let path = root
+        .join(r"Assessment and Deployment Kit\Deployment Tools\amd64")
+        .join(file);
+    path.exists().then_some(path)
+}
+
 /// Kullanilacak dism.exe yolunu bulur. ADK varsa onu, yoksa sistemdekini.
 pub fn dism_exe() -> String {
-    let adk = r"C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe";
-    if Path::new(adk).exists() {
-        adk.to_string()
-    } else {
-        "dism.exe".to_string()
-    }
+    adk_tool(r"DISM\dism.exe").map_or_else(
+        || "dism.exe".to_string(),
+        |p| p.to_string_lossy().into_owned(),
+    )
 }
 
 fn dism_image_args(mnt: &Path, scratch: Option<&Path>) -> Vec<String> {
@@ -277,6 +293,53 @@ pub fn cleanup_mountpoints() -> Result<()> {
     run_dism(&["/Cleanup-Mountpoints".into()])
 }
 
+/// Windows'un kaydettigi butun WIM mount klasorleri.
+fn mounted_dirs() -> Result<Vec<PathBuf>> {
+    let out = util::powershell(
+        r"@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\WIMMount\Mounted Images' -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValue('Mount Path') }) -join [char]10",
+    )?;
+    Ok(out
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect())
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let key = |p: &Path| {
+        let full = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+        full.to_string_lossy().trim_end_matches('\\').to_lowercase()
+    };
+    key(a) == key(b)
+}
+
+/// Yarida kesilen bir islemden kalan mount'u atar; yalnizca verilen klasore dokunur.
+/// Yapilmazsa yeni mount 0xC1420127 ile basarisiz olur. Donus: kalinti var miydi.
+pub fn discard_leftover(mnt: &Path) -> Result<bool> {
+    let mounted = || -> Result<bool> { Ok(mounted_dirs()?.iter().any(|d| same_dir(d, mnt))) };
+    if !mounted()? {
+        return Ok(false);
+    }
+    util::step(t(
+        "Yarida kalan onceki islem temizleniyor",
+        "Clearing an earlier build that was interrupted",
+    ));
+    crate::registry::unload_leftovers(mnt);
+    // Kayit bozuksa discard basarisiz olur; onu Cleanup-Mountpoints siler.
+    if unmount(mnt, false).is_err() || mounted()? {
+        cleanup_mountpoints()?;
+    }
+    if mounted()? {
+        return Err(anyhow!(tr!(
+            "Onceki islemden kalan imaj ayrilamadi: {}\nBilgisayari yeniden baslatip tekrar deneyin ya da baska bir calisma klasoru secin.",
+            "The image left by an earlier build could not be unmounted: {}\nRestart the PC and try again, or choose another working folder.",
+            mnt.display()
+        )));
+    }
+    Ok(true)
+}
+
 /// ESD'yi (veya tek index'i) WIM'e export eder; mount edilebilir hale getirir.
 pub fn esd_to_wim(esd: &Path, index: u32, dst_wim: &Path) -> Result<()> {
     export_image(esd, index, dst_wim, "max")
@@ -287,13 +350,28 @@ pub fn using_adk_dism() -> bool {
     dism_exe().contains("Assessment and Deployment Kit")
 }
 
-/// Verilen yolun mevcut bir mount noktasi gibi gorunup gorunmedigini kaba kontrol.
-#[allow(dead_code)]
-pub fn mount_dir_looks_mounted(mnt: &Path) -> bool {
-    mnt.join("Windows").join("System32").exists()
-}
-
 #[allow(dead_code)]
 pub fn as_pathbuf(s: &str) -> PathBuf {
     PathBuf::from(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_dir_ignores_case_and_trailing_slash() {
+        let a = Path::new(r"C:\cwb-work\mnt");
+        assert!(same_dir(a, Path::new(r"c:\CWB-Work\mnt\")));
+        assert!(same_dir(a, Path::new("C:/cwb-work/mnt")));
+        assert!(!same_dir(a, Path::new(r"C:\cwb-work\mnt2")));
+        assert!(!same_dir(a, Path::new(r"D:\cwb-work\mnt")));
+    }
+
+    #[test]
+    fn mount_list_is_readable() {
+        mounted_dirs().unwrap();
+        let free = std::env::temp_dir().join("cwb-not-mounted");
+        assert!(!discard_leftover(&free).unwrap());
+    }
 }

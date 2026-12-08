@@ -9,10 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// oscdimg.exe yolunu bulur (ADK veya PATH).
 pub fn find_oscdimg() -> Option<PathBuf> {
-    let adk = PathBuf::from(
-        r"C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe",
-    );
-    if adk.exists() {
+    if let Some(adk) = crate::dism::adk_tool(r"Oscdimg\oscdimg.exe") {
         return Some(adk);
     }
     // PATH'te var mi?

@@ -287,6 +287,33 @@ impl Drop for OfflineHives {
     }
 }
 
+/// Yarida kesilen islemden yuklu kalan hive'lari birakir (acikken discard olmaz).
+/// Yalnizca dosyasi verilen mount klasorunde olanlara dokunur.
+pub fn unload_leftovers(mnt: &Path) {
+    let full = std::path::absolute(mnt).unwrap_or_else(|_| mnt.to_path_buf());
+    for hive in [
+        Hive::Software,
+        Hive::System,
+        Hive::DefaultUser,
+        Hive::SystemDefault,
+    ] {
+        let name = format!(r"\REGISTRY\MACHINE\{}", hive.mount_name());
+        let list = r"HKLM\SYSTEM\CurrentControlSet\Control\hivelist";
+        let Ok(out) = util::capture("reg", &["query", list, "/v", &name]) else {
+            continue;
+        };
+        // Kayitta surucu harfi yerine \Device\HarddiskVolumeN yazar.
+        let file = hive.file_path(&full).to_string_lossy().to_lowercase();
+        let tail = file.split_once(':').map_or(file.as_str(), |(_, t)| t);
+        if util::decode(&out.stdout)
+            .lines()
+            .any(|l| l.trim_end().to_lowercase().ends_with(tail))
+        {
+            let _ = util::capture("reg", &["unload", &hive.root()]);
+        }
+    }
+}
+
 fn key_exists(key: &str) -> bool {
     util::capture("reg", &["query", key]).is_ok_and(|o| o.status.success())
 }

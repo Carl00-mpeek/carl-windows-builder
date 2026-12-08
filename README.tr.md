@@ -58,7 +58,8 @@ Katalogdaki her öğeyi `src/guard.rs` denetler. Windows'u bozduğu bilinen işl
 - 30-40 GB boş alan; OneDrive gibi eşitlenen bir klasörde olmamalı
 - Bir Windows 10 ya da 11 ISO'su
 - Önerilen: [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install)'nin
-  "Deployment Tools" bölümü. Olmazsa yeni ISO yalnızca UEFI ile açılır
+  "Deployment Tools" bölümü. Bu bilgisayara kurulmalı, kurulum dosyalarını indirmek yetmez.
+  Olmazsa yeni ISO yalnızca UEFI ile açılır
 
 Başka bir şey kurmanız gerekmez. Ayrıca indirebileceğiniz yazılımlar, kaynakları ve
 lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.md) dosyasındadır.
@@ -162,7 +163,8 @@ cwb tools
 `--accept-licenses`, kullanılan üçüncü taraf yazılımların lisans koşullarını okuyup kabul
 ettiğiniz anlamına gelir, bkz. [THIRD-PARTY.md](THIRD-PARTY.md). Olmadan yalnızca deneme yapılabilir.
 
-`cwb cleanup`, yarım kalan bir işlemden kalan bağlamaları temizler. `cwb tools`, CarlUI Tools'u
+Yeni işlem, yarıda kalan bir işlemin çalışma klasöründe bağlı bıraktığı imajı kendisi temizler.
+`cwb cleanup` yalnızca bunu yapar; klasör `C:\cwb-work` değilse `--work-dir` ekleyin. `cwb tools`, CarlUI Tools'u
 bu bilgisayarda açar. Çıktı dilini `--lang tr` ya da `--lang en` ile seçebilirsiniz.
 
 ### Yapılandırma
@@ -199,7 +201,7 @@ aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farkl�
   CarlUI Performance ile yeni ISO'dan sanal makineye de kuruldu. Gerçek bir bilgisayara henüz
   kurulmadı, Windows 10 ise hiç kurulmadı. Yeni ISO'yu mutlaka önce sanal makinede deneyin.
 - O kurulumda Dosya Gezgini eski görünümle geldi, "Birlikte aç" penceresi ise açılmadı. 0.5.2 bunun
-  nedenini düzeltir, ama 0.5.2 ile yapılmış bir ISO'dan Windows henüz yeniden kurulmadı.
+  nedenini düzeltir, ama 0.5.2 ya da sonrasıyla yapılmış bir ISO'dan Windows henüz yeniden kurulmadı.
 - CarlUI 1.5.7 yeni kurulmuş Windows'ta açılmaz, çünkü orada `VCRUNTIME140.dll` yoktur. Önce
   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), sonra CarlUI'yi kurun.
 - Windows Update kapalı olsa da, bilgisayar internete bağlıysa Windows kurulumu birkaç güncelleme

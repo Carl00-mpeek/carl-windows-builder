@@ -116,7 +116,11 @@ enum Cmd {
         accept_licenses: bool,
     },
     /// Kesinti sonrasi yarim kalan mount noktalarini temizle.
-    Cleanup,
+    Cleanup {
+        /// Yarida kalan islemin calisma klasoru.
+        #[arg(long, default_value = r"C:\cwb-work")]
+        work_dir: PathBuf,
+    },
 }
 
 fn main() {
@@ -180,7 +184,12 @@ fn execute(cmd: Cmd) -> Result<()> {
             }
             run_build(&config, dry_run)
         }
-        Cmd::Cleanup => {
+        Cmd::Cleanup { work_dir } => {
+            require_admin()?;
+            if work_dir.is_dir() {
+                let _lock = image::WorkDirs::lock(&work_dir)?;
+                dism::discard_leftover(&work_dir.join("mnt"))?;
+            }
             dism::cleanup_mountpoints()?;
             util::ok(t("Mount noktalari temizlendi.", "Mount points cleaned up."));
             Ok(())
@@ -450,6 +459,13 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
 
     // --- Calisma klasorleri ---
     let work = image::WorkDirs::create(&cfg.work_dir)?;
+    let _lock = image::WorkDirs::lock(&work.root)?;
+    if dism::discard_leftover(&work.mnt)? {
+        util::ok(t(
+            "Onceki islemin kalintisi temizlendi.",
+            "The earlier build was cleared.",
+        ));
+    }
     // Indirilemiyorsa uzun islem baslamadan belli olsun.
     if cfg.islc && !dry_run {
         extras::download_islc(&cfg.work_dir)?;

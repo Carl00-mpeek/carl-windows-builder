@@ -31,6 +31,25 @@ impl WorkDirs {
         Ok(w)
     }
 
+    /// Klasoru bu surece ayirir; donen dosya acik kaldikca ikinci bir islem baslayamaz.
+    /// Surec kapanirsa kilidi Windows kaldirir.
+    pub fn lock(root: &Path) -> Result<std::fs::File> {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(root.join("cwb.lock"))
+            .with_context(|| {
+                tr!(
+                    "Calisma klasoru kullanilamiyor, baska bir cwb islemi suruyor olabilir: {}",
+                    "The working folder is not available, another cwb build may be using it: {}",
+                    root.display()
+                )
+            })
+    }
+
     pub fn sources(&self) -> PathBuf {
         self.iso_extract.join("sources")
     }
@@ -175,4 +194,20 @@ pub fn recompress(wim: &Path, scratch: &Path, compress: &str) -> Result<()> {
         )
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_dir_lock_is_exclusive() {
+        let dir = std::env::temp_dir().join(format!("cwb-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = WorkDirs::lock(&dir).unwrap();
+        assert!(WorkDirs::lock(&dir).is_err());
+        drop(first);
+        assert!(WorkDirs::lock(&dir).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

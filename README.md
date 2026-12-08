@@ -61,6 +61,7 @@ left out, also in catalogs you add to the `catalogs/` folder yourself.
 - A Windows 10 or 11 ISO
 - Recommended: "Deployment Tools" from the
   [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install).
+  Install them on this PC, downloading the setup files alone is not enough.
   Without them the new ISO boots on UEFI only
 
 Nothing else has to be installed. [THIRD-PARTY.md](THIRD-PARTY.md) lists what you may
@@ -166,7 +167,8 @@ cwb tools
 `--accept-licenses` means that you have read and accept the license terms of the third-party
 software used, see [THIRD-PARTY.md](THIRD-PARTY.md). Without it only a dry run is possible.
 
-`cwb cleanup` clears mounts left behind by an interrupted build. `cwb tools` opens CarlUI Tools
+A new build clears what an interrupted build left mounted in its working folder. `cwb cleanup`
+does only that; add `--work-dir` if the folder is not `C:\cwb-work`. `cwb tools` opens CarlUI Tools
 on this PC. Add `--lang en` or `--lang tr` to choose the output language.
 
 ### Configuration
@@ -204,7 +206,7 @@ and `unattend` yourself, with `unattend.locale` matching the ISO.
   installed on a real PC, and Windows 10 has not been installed at all. Always try the new ISO in a
   virtual machine first.
 - That installation showed an old-looking File Explorer and an "Open with" window that did not open.
-  0.5.2 fixes the cause, but Windows has not been installed again from an ISO made with 0.5.2.
+  0.5.2 fixes the cause, but Windows has not been installed again from an ISO made with 0.5.2 or later.
 - CarlUI 1.5.7 does not start on a new Windows, because `VCRUNTIME140.dll` is missing there. Install the
   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) first, then CarlUI.
 - With Windows Update off, Windows setup can still install a few updates and drivers while the PC
