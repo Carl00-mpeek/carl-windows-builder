@@ -137,10 +137,7 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
     if opts.install_carlui {
         // Kurulumun hemen açtığı CarlUI, ilk oturum animasyonunu ~10 dk
         // bekletiyor. Kapatıp animasyon bitince kendi göreviyle açıyoruz.
-        commands.push((
-            "taskkill /f /im carlui.exe".to_string(),
-            "CarlUI kapat",
-        ));
+        commands.push(("taskkill /f /im carlui.exe".to_string(), "CarlUI kapat"));
         commands.push((
             r#"cmd /c start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "Wait-Process FirstLogonAnim -ErrorAction SilentlyContinue; Start-Sleep 3; schtasks /run /tn CarlUI""#.to_string(),
             "CarlUI baslat",

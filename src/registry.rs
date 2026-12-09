@@ -140,7 +140,13 @@ impl OfflineHives {
     }
 
     /// Ortam degiskeni acilan metin (REG_EXPAND_SZ) degeri yazar.
-    pub fn set_expand_sz(&mut self, hive: Hive, subkey: &str, name: &str, value: &str) -> Result<()> {
+    pub fn set_expand_sz(
+        &mut self,
+        hive: Hive,
+        subkey: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<()> {
         self.add(hive, subkey, name, "REG_EXPAND_SZ", value)
     }
 

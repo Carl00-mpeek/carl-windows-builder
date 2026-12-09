@@ -97,7 +97,12 @@ pub fn enable_photo_viewer(hives: &mut OfflineHives) -> Result<()> {
             "",
             &format!(r"%SystemRoot%\System32\{icon}"),
         )?;
-        hives.set_expand_sz(Hive::Software, &format!(r"{class}\shell\open\command"), "", &open)?;
+        hives.set_expand_sz(
+            Hive::Software,
+            &format!(r"{class}\shell\open\command"),
+            "",
+            &open,
+        )?;
         hives.set_sz(
             Hive::Software,
             &format!(r"{class}\shell\open\DropTarget"),
@@ -106,7 +111,12 @@ pub fn enable_photo_viewer(hives: &mut OfflineHives) -> Result<()> {
         )?;
         for ext in exts {
             hives.set_sz(Hive::Software, caps, ext, &prog)?;
-            hives.set_sz(Hive::Software, &format!(r"Classes\{ext}\OpenWithProgids"), &prog, "")?;
+            hives.set_sz(
+                Hive::Software,
+                &format!(r"Classes\{ext}\OpenWithProgids"),
+                &prog,
+                "",
+            )?;
         }
     }
     Ok(())
