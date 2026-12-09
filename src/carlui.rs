@@ -30,6 +30,8 @@ pub struct AutounattendOptions {
     pub carlui_wallpaper: bool,
     /// CarlUI'den once calisacak ek komut (guc plani, ISLC).
     pub extra_command: Option<String>,
+    /// CarlUI kurulduktan sonra varsayilan uygulamalari ayarlayan komut.
+    pub defaults_command: Option<String>,
     /// Win11 donanim kontrolu bypass (TPM/SecureBoot/RAM/CPU).
     pub bypass_hw: bool,
     /// Microsoft hesabi zorunlulugunu atla (yerel hesapla devam).
@@ -49,6 +51,7 @@ impl Default for AutounattendOptions {
             install_carlui: true,
             carlui_wallpaper: false,
             extra_command: None,
+            defaults_command: None,
             bypass_hw: false,
             bypass_nro: false,
             local_account: None,
@@ -127,6 +130,22 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
             "CarlUI sessiz kurulum",
         ));
     }
+    // CarlUI'nin kaydettigi turler ancak kurulumdan sonra varsayilan yapilabilir.
+    if let Some(cmd) = &opts.defaults_command {
+        commands.push((cmd.clone(), "Varsayilan uygulamalar"));
+    }
+    if opts.install_carlui {
+        // Kurulumun hemen açtığı CarlUI, ilk oturum animasyonunu ~10 dk
+        // bekletiyor. Kapatıp animasyon bitince kendi göreviyle açıyoruz.
+        commands.push((
+            "taskkill /f /im carlui.exe".to_string(),
+            "CarlUI kapat",
+        ));
+        commands.push((
+            r#"cmd /c start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "Wait-Process FirstLogonAnim -ErrorAction SilentlyContinue; Start-Sleep 3; schtasks /run /tn CarlUI""#.to_string(),
+            "CarlUI baslat",
+        ));
+    }
     let mut first_logon = String::new();
     for (i, (command, about)) in commands.iter().enumerate() {
         let order = i + 1;
@@ -172,6 +191,8 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
     let region = xml_escape(&opts.region);
     let index = opts.image_index;
 
+    // Bos ProductKey gerekli: bolum hic olmazsa Windows 10 kurulumu
+    // "<ProductKey> ayarini okuyamiyor" hatasiyla durur.
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
@@ -196,6 +217,12 @@ pub fn generate_autounattend(opts: &AutounattendOptions) -> String {
           </InstallFrom>
         </OSImage>
       </ImageInstall>
+      <UserData>
+        <ProductKey>
+          <Key></Key>
+          <WillShowUI>OnError</WillShowUI>
+        </ProductKey>
+      </UserData>
     </component>
   </settings>
   <settings pass="specialize">
@@ -240,6 +267,24 @@ pub fn write_autounattend(iso_root: &Path, xml: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_10_setup_finds_an_empty_product_key() {
+        let xml = generate_autounattend(&AutounattendOptions::default());
+        assert!(xml.contains("<Key></Key>") && xml.contains("<WillShowUI>OnError</WillShowUI>"));
+    }
+
+    #[test]
+    fn defaults_are_set_after_carlui_registers_its_types() {
+        let xml = generate_autounattend(&AutounattendOptions {
+            defaults_command: Some("cwb-defaults.ps1".into()),
+            ..Default::default()
+        });
+        let setup = xml.find("CarlUI-Setup.exe").unwrap();
+        let defaults = xml.find("cwb-defaults.ps1").unwrap();
+        let start = xml.find("schtasks /run /tn CarlUI").unwrap();
+        assert!(setup < defaults && defaults < start);
+    }
 
     #[test]
     fn keyboard_can_differ_from_the_windows_language() {

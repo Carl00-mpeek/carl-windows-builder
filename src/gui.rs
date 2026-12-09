@@ -37,28 +37,40 @@ pub fn run(handover: Option<PathBuf>) -> Result<()> {
 }
 
 /// Bir arayuz penceresi acar ve kapanana kadar bekler.
+/// Once OpenGL denenir; olmazsa (surucusuz ekran karti, VM) DirectX ile acilir.
 pub fn open_window<A: eframe::App + 'static>(
     title: &str,
     size: [f32; 2],
     create: impl FnOnce(&egui::Context) -> A + 'static,
 ) -> Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size(size)
-            .with_min_inner_size([820.0, 540.0])
-            // Baslik cubugunu look::window_bar cizer.
-            .with_decorations(false)
-            .with_icon(look::window_icon()),
-        ..Default::default()
-    };
-    let result = eframe::run_native(
-        title,
-        options,
-        Box::new(move |cc| {
-            look::install(&cc.egui_ctx);
-            Ok(Box::new(create(&cc.egui_ctx)))
-        }),
-    );
+    let create = std::rc::Rc::new(std::cell::RefCell::new(Some(create)));
+    let mut result = Ok(());
+    for renderer in [eframe::Renderer::Glow, eframe::Renderer::Wgpu] {
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size(size)
+                .with_min_inner_size([820.0, 540.0])
+                // Baslik cubugunu look::window_bar cizer.
+                .with_decorations(false)
+                .with_icon(look::window_icon()),
+            renderer,
+            ..Default::default()
+        };
+        let slot = create.clone();
+        result = eframe::run_native(
+            title,
+            options,
+            Box::new(move |cc| {
+                look::install(&cc.egui_ctx);
+                let f = slot.borrow_mut().take().expect("arayuz bir kez kurulur");
+                Ok(Box::new(f(&cc.egui_ctx)))
+            }),
+        );
+        // Uygulama kurulduysa pencere acilmistir; hata olsa da tekrar denenmez.
+        if result.is_ok() || create.borrow().is_none() {
+            break;
+        }
+    }
     if let Err(e) = result {
         // Konsol kapali oldugu icin hatayi pencere olarak goster.
         rfd::MessageDialog::new()
@@ -782,7 +794,14 @@ impl App {
             }
         });
 
-        look::section(ui, t("Windows sürümü", "Windows edition"));
+        look::section_info(
+            ui,
+            t("Windows sürümü", "Windows edition"),
+            t(
+                "Yeni ISO'da yalnızca seçtiğiniz sürüm bulunur.",
+                "The new ISO contains only the edition you pick.",
+            ),
+        );
         if self.editions.is_empty() {
             look::card(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -845,13 +864,6 @@ impl App {
                 self.form.edition_index = Some(self.editions[i].index);
                 self.form.use_language(&self.editions);
             }
-            look::dim(
-                ui,
-                t(
-                    "Yeni ISO'da yalnızca seçtiğiniz sürüm bulunur.",
-                    "The new ISO contains only the edition you pick.",
-                ),
-            );
         }
         if read {
             self.read_iso(ui.ctx());
@@ -881,7 +893,14 @@ impl App {
             );
         });
 
-        look::section(ui, t("Çalışma klasörü", "Working folder"));
+        look::section_info(
+            ui,
+            t("Çalışma klasörü", "Working folder"),
+            t(
+                "Geçici dosyalar için 30-40 GB boş alan gerekir.",
+                "Temporary files need 30-40 GB of free space.",
+            ),
+        );
         look::card(ui, |ui| {
             path_row(ui, &mut self.form.work_dir, "", || {
                 // Secilen klasorun icine ayri bir klasor: kullanicinin dosyalarina karismasin.
@@ -889,18 +908,18 @@ impl App {
                     .pick_folder()
                     .map(|p| p.join("cwb-work"))
             });
-            look::dim(
-                ui,
-                t(
-                    "Geçici dosyalar için 30-40 GB boş alan gerekir.",
-                    "Temporary files need 30-40 GB of free space.",
-                ),
-            );
         });
     }
 
     fn update_section(&mut self, ui: &mut egui::Ui) {
-        look::section(ui, t("Windows güncellemesi", "Windows update"));
+        look::section_info(
+            ui,
+            t("Windows güncellemesi", "Windows update"),
+            t(
+                "İsteğe bağlıdır. En yeni güncelleme öncekileri de içerir. Güncel ISO, orijinalin yanına ayrı bir dosya olarak kaydedilir ve otomatik okunur; uygulama ve telemetri seçimleriniz ondan sonra uygulanır. ISO'yu güncelleyecekseniz önce güncellemeyi ekleyin, diğer değişiklikleri güncellenmiş ISO üzerinde yapın; sonuç daha temiz olur.",
+                "Optional. The newest update includes the earlier ones. The updated ISO is saved as a separate file next to the original and read automatically; your app and telemetry choices are applied after that. If you want to update the ISO, add the update first and make your other changes on the updated ISO; this gives a cleaner result.",
+            ),
+        );
         if self.job == Job::FindingUpdates {
             look::card(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -938,20 +957,7 @@ impl App {
             Some(Ok(list)) => {
                 look::dim(
                     ui,
-                    &tr!(
-                        "ISO'daki sürüm: {}. En yeni güncelleme öncekileri de içerir.",
-                        "Version in the ISO: {}. The newest update includes the earlier ones.",
-                        list.version
-                    ),
-                );
-                look::dim(
-                    ui,
-                    t(
-                        "Önerilen sıra: ISO'yu güncelleyecekseniz önce güncellemeyi ekleyin, diğer \
-                         değişiklikleri güncellenmiş ISO üzerinde yapın. Sonuç daha temiz olur.",
-                        "Recommended order: if you want to update the ISO, add the update first and make \
-                         your other changes on the updated ISO. This gives a cleaner result.",
-                    ),
+                    &tr!("ISO'daki sürüm: {}", "Version in the ISO: {}", list.version),
                 );
                 let tiles: Vec<_> = list
                     .offers
@@ -977,15 +983,6 @@ impl App {
                 {
                     add = list.offers.get(self.update_pick).cloned();
                 }
-                look::dim(
-                    ui,
-                    t(
-                        "Güncel ISO, orijinalin yanına ayrı bir dosya olarak kaydedilir ve otomatik okunur. \
-                         Uygulama ve telemetri seçimleriniz ondan sonra uygulanır. Bu adım isteğe bağlıdır.",
-                        "The updated ISO is saved as a separate file next to the original and read automatically. \
-                         Your app and telemetry choices are applied after that. This step is optional.",
-                    ),
-                );
             }
         }
         if search {
@@ -998,7 +995,20 @@ impl App {
 
     /// Uygulamalar ve Sistem sayfalarini birlikte dolduran iki hazir secenek.
     fn carlui_presets(&mut self, ui: &mut egui::Ui) {
-        look::section(ui, t("Hazır seçenekler", "Presets"));
+        look::section_info(
+            ui,
+            t("Hazır seçenekler", "Presets"),
+            t(
+                "Recommend: bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.
+Performance: bütün uygulamalar kaldırılır; Windows Update, Defender, OneDrive ve telemetri kapatılır. CarlUI - Performance güç planı ve ISLC eklenir.
+İkisinde de Edge ve Microsoft Store kaldırılır ve CarlUI'nin son sürümü kurulur. Klasik Not Defteri ve Windows Fotoğraf Görüntüleyicisi kalır; resim, video, PDF ve Office dosyaları CarlUI uygulamalarıyla açılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.
+Seçtikten sonra her şeyi bu sayfadan ve Sistem, Kurulum sayfalarından değiştirebilirsiniz.",
+                "Recommend: all apps are removed, Windows Update and all telemetry are turned off, Defender stays on.
+Performance: all apps are removed; Windows Update, Defender, OneDrive and telemetry are turned off. The CarlUI - Performance power plan and ISLC are added.
+Both remove Edge and the Microsoft Store and install the latest CarlUI. The classic Notepad and Windows Photo Viewer stay; images, videos, PDF and Office files open in the CarlUI apps. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.
+After choosing one, you can change anything on this page and on the System and Setup pages.",
+            ),
+        );
         let exact = [false, true]
             .into_iter()
             .find(|p| self.form.is_carlui(&self.apps, &self.privacy, *p));
@@ -1010,32 +1020,16 @@ impl App {
                 self.form.use_carlui(&self.apps, &self.privacy, i == 1);
                 self.carlui = Some(i == 1);
             }
-            ui.label(match (exact, now) {
-                (None, Some(p)) => tr!(
-                    "{} uygulandı, sonra özelleştirildi. Yeniden tıklarsanız ilk haline döner.",
-                    "{} was applied and then customized. Click it again to go back to the original.",
-                    names[usize::from(p)]
-                ),
-                _ => t(
-                    "Seçtikten sonra aşağıdan ve Sistem, Kurulum sayfalarından istediğinizi değiştirebilirsiniz.",
-                    "After choosing one, you can change anything below and on the System and Setup pages.",
-                )
-                .into(),
-            });
-            look::dim(
-                ui,
-                t(
-                    "Recommend: bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.\nPerformance: bütün uygulamalar kaldırılır; Windows Update, Defender, OneDrive ve telemetri kapatılır. CarlUI - Performance güç planı ve ISLC eklenir.\nİkisi de CarlUI'nin son sürümünü indirip kurar; bunun için otomatik kurulum ayarları açılır. İstemezseniz Kurulum sayfasından kapatın.",
-                    "Recommend: all apps are removed, Windows Update and all telemetry are turned off, Defender stays on.\nPerformance: all apps are removed; Windows Update, Defender, OneDrive and telemetry are turned off. The CarlUI - Performance power plan and ISLC are added.\nBoth download and install the latest CarlUI, which turns on the automatic setup options. You can turn it off on the Setup page.",
-                ),
-            );
-            look::dim(
-                ui,
-                t(
-                    "Edge ve Microsoft Store da kaldırılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.",
-                    "Edge and the Microsoft Store are removed too. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.",
-                ),
-            );
+            if let (None, Some(p)) = (exact, now) {
+                look::dim(
+                    ui,
+                    &tr!(
+                        "{} uygulandı, sonra özelleştirildi. Yeniden tıklarsanız ilk haline döner.",
+                        "{} was applied and then customized. Click it again to go back to the original.",
+                        names[usize::from(p)]
+                    ),
+                );
+            }
         });
     }
 
@@ -1051,10 +1045,22 @@ impl App {
             icon::INFO,
             look::ORANGE,
             t(
-                "FACEIT oynayacaksanız Windows Update'in açık kalması önerilir. Ancak güncellemeler, kapattığınız telemetriyi ve kaldırdığınız uygulamaları geri getirebilir.",
-                "If you play on FACEIT, leaving Windows Update on is recommended. Updates can, however, bring back telemetry you turned off and apps you removed.",
+                "FACEIT ve benzeri, güncel bir işletim sistemi isteyen programlar için Update'in açık tutulması önerilir.",
+                "For FACEIT and similar programs that need an up-to-date operating system, keeping Update on is recommended.",
             ),
-            |ui| keep = ui.button(t("Update açık kalsın", "Leave Update on")).clicked(),
+            |ui| {
+                keep = ui
+                    .button(t("Update açık kalsın", "Leave Update on"))
+                    .clicked();
+                look::info(
+                    ui,
+                    "FACEIT",
+                    t(
+                        "Bu tür programlar güncel olmayan bir işletim sisteminde çalışmayabilir. Ancak güncellemeler, kapattığınız telemetriyi ve kaldırdığınız uygulamaları geri getirebilir.",
+                        "Such programs may not run on an out-of-date operating system. Updates can, however, bring back telemetry you turned off and apps you removed.",
+                    ),
+                );
+            },
         );
         if keep {
             self.form.privacy.remove(UPDATE);
@@ -1149,7 +1155,14 @@ impl App {
                 "What happens during Windows setup and at first sign-in.",
             ),
         );
-        look::section(ui, t("Otomatik kurulum", "Automatic setup"));
+        look::section_info(
+            ui,
+            t("Otomatik kurulum", "Automatic setup"),
+            t(
+                "Windows dili yalnızca ISO'nun içindeki dillerden seçilebilir. Klavye ve bölge için istediğinizi seçin.",
+                "The Windows language can only be one that the ISO contains. Keyboard and region can be any of them.",
+            ),
+        );
         look::switch(
             ui,
             &mut f.unattend,
@@ -1191,10 +1204,6 @@ impl App {
                 if let Some(i) = pick(ui, t("Klavye ve bölge", "Keyboard and region"), &now, &options) {
                     f.region = i.checked_sub(1).map(|i| codes[i].clone());
                 }
-                look::dim(ui, t(
-                    "Windows dili yalnızca ISO'nun içindeki dillerden seçilebilir. Klavye ve bölge için istediğinizi seçin.",
-                    "The Windows language can only be one that the ISO contains. Keyboard and region can be any of them.",
-                ));
                 field(ui, t("Yerel kullanıcı adı", "Local user name"), t("İsteğe bağlı", "Optional"), &mut f.user, false);
                 field(ui, t("Parola", "Password"), t("İsteğe bağlı", "Optional"), &mut f.password, true);
             });
@@ -1209,7 +1218,14 @@ impl App {
             }
         });
 
-        look::section(ui, "CarlUI");
+        look::section_info(
+            ui,
+            "CarlUI",
+            t(
+                "Elinizde bir CarlUI-Setup.exe varsa aşağıda seçin; indirmek yerine o kullanılır.",
+                "If you already have a CarlUI-Setup.exe, choose it below and it is used instead of downloading.",
+            ),
+        );
         look::switch(
             ui,
             &mut f.carlui,
@@ -1243,30 +1259,23 @@ impl App {
                             .pick_file()
                     },
                 );
-                look::dim(
-                    ui,
-                    t(
-                        "Elinizde bir CarlUI-Setup.exe varsa seçin; indirmek yerine o kullanılır.",
-                        "If you already have a CarlUI-Setup.exe, choose it here and it is used instead of downloading.",
-                    ),
-                );
             });
         });
 
-        look::section(ui, t("Kendi güncellemeleriniz", "Your own updates"));
+        look::section_info(
+            ui,
+            t("Kendi güncellemeleriniz", "Your own updates"),
+            t(
+                "Klasördeki .msu ve .cab dosyaları ISO'ya eklenir.",
+                "The .msu and .cab files in the folder are added to the ISO.",
+            ),
+        );
         look::card(ui, |ui| {
             path_row(
                 ui,
                 &mut f.updates_dir,
                 t("İsteğe bağlı", "Optional"),
                 || rfd::FileDialog::new().pick_folder(),
-            );
-            look::dim(
-                ui,
-                t(
-                    "Klasördeki .msu ve .cab dosyaları ISO'ya eklenir.",
-                    "The .msu and .cab files in the folder are added to the ISO.",
-                ),
             );
         });
 
@@ -1285,24 +1294,28 @@ impl App {
         );
         if f.islc {
             look::card(ui, |ui| {
-                ui.label(t(
-                    "Önerilen ISLC ayarı (otomatik yapılır)",
-                    "Recommended ISLC settings (set automatically)",
-                ));
-                look::dim(
-                    ui,
-                    t(
-                        "Bekleme listesi sınırı: 1024 MB\nBoş bellek sınırı: RAM'in yarısı (8 GB için yaklaşık 4096, 16 GB için 8192, 32 GB için 16384 MB)\nZamanlayıcı: 0,5 ms, denetleme aralığı: 1000 ms",
-                        "Standby list limit: 1024 MB\nFree memory limit: half of the RAM (about 4096 for 8 GB, 8192 for 16 GB, 16384 MB for 32 GB)\nTimer: 0.5 ms, polling rate: 1000 ms",
-                    ),
-                );
-                look::dim(
-                    ui,
-                    t(
-                        "Takılma sürerse ya da oyunlar yavaş yüklenirse boş bellek sınırını ISLC penceresinden düşürün, örneğin 1024 MB yapın.",
-                        "If you see stutter or games load slowly, lower the free memory limit in the ISLC window, for example to 1024 MB.",
-                    ),
-                );
+                ui.horizontal(|ui| {
+                    ui.label(t(
+                        "Önerilen ISLC ayarı otomatik yapılır",
+                        "Recommended ISLC settings are set automatically",
+                    ));
+                    look::info(
+                        ui,
+                        "ISLC",
+                        t(
+                            "Bekleme listesi sınırı: 1024 MB
+Boş bellek sınırı: RAM'in yarısı (8 GB için yaklaşık 4096, 16 GB için 8192, 32 GB için 16384 MB)
+Zamanlayıcı: 0,5 ms, denetleme aralığı: 1000 ms
+
+Takılma sürerse ya da oyunlar yavaş yüklenirse boş bellek sınırını ISLC penceresinden düşürün, örneğin 1024 MB yapın.",
+                            "Standby list limit: 1024 MB
+Free memory limit: half of the RAM (about 4096 for 8 GB, 8192 for 16 GB, 16384 MB for 32 GB)
+Timer: 0.5 ms, polling rate: 1000 ms
+
+If you see stutter or games load slowly, lower the free memory limit in the ISLC window, for example to 1024 MB.",
+                        ),
+                    );
+                });
                 ui.hyperlink_to("wagnardsoft.com", "https://www.wagnardsoft.com");
             });
         }
@@ -1661,19 +1674,19 @@ impl App {
                     "This can take a while. Try the new ISO in a virtual machine first.",
                 ),
             );
-            look::section(ui, t("Üçüncü taraf lisansları", "Third-party licenses"));
-            ui.label(tr!(
-                "Bu işlemde kullanılanlar: {}. Her biri kendi lisans koşullarına tabidir.",
-                "Used in this build: {}. Each has its own license terms.",
-                software.join(", ")
-            ));
-            look::dim(
+            look::section_info(
                 ui,
+                t("Üçüncü taraf lisansları", "Third-party licenses"),
                 t(
                     "Oluşan ISO kendi kullanımınız içindir; başkalarına dağıtmayın.",
                     "The new ISO is for your own use. Do not distribute it to others.",
                 ),
             );
+            ui.label(tr!(
+                "Bu işlemde kullanılanlar: {}. Her biri kendi lisans koşullarına tabidir.",
+                "Used in this build: {}. Each has its own license terms.",
+                software.join(", ")
+            ));
             ui.hyperlink_to(
                 t("Lisansları aç", "Open the licenses"),
                 extras::LICENSES_URL,

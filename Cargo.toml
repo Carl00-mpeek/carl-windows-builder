@@ -1,6 +1,6 @@
 [package]
 name = "cwb"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2021"
 license = "MIT"
 authors = ["Carl Windows Builder"]
@@ -18,7 +18,9 @@ anyhow = "1.0.95"
 chrono = { version = "0.4.39", default-features = false, features = ["clock", "std"] }
 
 # Arayuz
-eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wgpu"] }
+# Surucusuz ekran kartinda (yeni kurulum, VM) OpenGL yok; DirectX 12 ile acilir.
+wgpu = { version = "24.0.5", default-features = false, features = ["dx12"] }
 rfd = "0.15.3"
 
 [profile.release]

@@ -1,5 +1,5 @@
 //! Onyuklenebilir ISO uretimi. Oncelik: ADK oscdimg. Yoksa: Windows yerlesik
-//! IMAPI2 (PowerShell) ile UEFI onyuklemeli ISO (en iyi caba).
+//! IMAPI2 (PowerShell). Ikisi de BIOS ve UEFI ile acilan ISO uretir.
 
 use crate::lang::t;
 use crate::tr;
@@ -37,13 +37,10 @@ pub fn build_iso(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Path) -
         ));
         build_with_oscdimg(&oscdimg, iso_root, out_iso, label)
     } else {
-        util::warn(t(
-            "oscdimg (ADK) bulunamadi; IMAPI2 (UEFI) fallback deneniyor.",
-            "oscdimg (ADK) not found; trying IMAPI2 (UEFI) instead.",
+        util::step(t(
+            "ISO, Windows'un kendi araciyla (IMAPI2) yaziliyor.",
+            "Writing the ISO with the tool built into Windows (IMAPI2).",
         ));
-        util::warn(
-            t("Daha saglam BIOS+UEFI ISO icin Windows ADK 'Deployment Tools' kurulmasi onerilir.", "For a more reliable BIOS+UEFI ISO, installing the Windows ADK 'Deployment Tools' is recommended."),
-        );
         build_with_imapi2(iso_root, out_iso, label, scratch)
     }
 }
@@ -99,7 +96,7 @@ fn build_with_oscdimg(oscdimg: &Path, iso_root: &Path, out_iso: &Path, label: &s
     Ok(())
 }
 
-/// IMAPI2 (PowerShell) ile UEFI onyuklemeli ISO olusturur (fallback).
+/// IMAPI2 (PowerShell) ile BIOS ve UEFI onyuklemeli ISO olusturur (fallback).
 fn build_with_imapi2(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Path) -> Result<()> {
     let uefi = iso_root
         .join("efi")
@@ -113,6 +110,14 @@ fn build_with_imapi2(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Pat
         )));
     }
 
+    let bios = iso_root.join("boot").join("etfsboot.com");
+    if !bios.exists() {
+        util::warn(t(
+            "etfsboot.com yok; ISO yalnizca UEFI ile acilir.",
+            "etfsboot.com is missing; the ISO will boot on UEFI only.",
+        ));
+    }
+
     // Kanitlanmis "New-ISOFile" deseni: IMAPI2FS + gomulu C# ISOFile yardimcisi
     // IStream'i dosyaya yazar. Windows PowerShell 5.1 (powershell.exe) ile calisir.
     let script = format!(
@@ -120,7 +125,8 @@ fn build_with_imapi2(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Pat
 $ErrorActionPreference = 'Stop'
 $root = '{root}'
 $out  = '{out}'
-$boot = '{boot}'
+$bios = '{bios}'
+$uefi = '{uefi}'
 $label = '{label}'
 
 $typeDef = @'
@@ -148,15 +154,22 @@ $fsi.FileSystemsToCreate = 4   # UDF
 $fsi.UDFRevision = 0x102
 $fsi.VolumeName = $label
 
-$bootStream = New-Object -ComObject ADODB.Stream
-$bootStream.Open()
-$bootStream.Type = 1
-$bootStream.LoadFromFile($boot)
-$bopt = New-Object -ComObject IMAPI2FS.BootOptions
-$bopt.AssignBootImage($bootStream)
-$bopt.Emulation = 0            # none
-$bopt.PlatformId = 0xEF        # EFI
-$fsi.BootImageOptions = $bopt
+function New-BootEntry($file, $platform) {{
+  $stream = New-Object -ComObject ADODB.Stream
+  $stream.Open()
+  $stream.Type = 1
+  $stream.LoadFromFile($file)
+  $entry = New-Object -ComObject IMAPI2FS.BootOptions
+  $entry.AssignBootImage($stream)
+  $entry.Emulation = 0         # none
+  $entry.PlatformId = $platform
+  $entry
+}}
+# BIOS girdisi once gelmeli: eski BIOS yalnizca ilk girdiye bakar.
+$entries = @()
+if (Test-Path -LiteralPath $bios) {{ $entries += (New-BootEntry $bios 0).PSObject.BaseObject }}
+$entries += (New-BootEntry $uefi 0xEF).PSObject.BaseObject
+$fsi.BootImageOptionsArray = [object[]]$entries
 
 $fsi.Root.AddTree($root, $false)
 $result = $fsi.CreateResultImage()
@@ -165,7 +178,8 @@ Write-Output 'IMAPI2-OK'
 "#,
         root = util::ps_escape(iso_root),
         out = util::ps_escape(out_iso),
-        boot = util::ps_escape(&uefi),
+        bios = util::ps_escape(&bios),
+        uefi = util::ps_escape(&uefi),
         label = label.replace('\'', "''"),
     );
 
@@ -186,7 +200,47 @@ Write-Output 'IMAPI2-OK'
 mod tests {
     use super::*;
 
-    /// CD sinirindan (650 MB) buyuk ISO uretilebilmeli. ~1,6 GB disk kullanir:
+    /// El Torito katalogundaki onyukleme girdilerinin platformlari (0 BIOS, 0xEF UEFI).
+    fn boot_platforms(iso: &Path) -> Vec<u8> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = std::fs::File::open(iso).unwrap();
+        let mut sector = |n: u64| {
+            let mut buf = vec![0u8; 2048];
+            file.seek(SeekFrom::Start(n * 2048)).unwrap();
+            file.read_exact(&mut buf).unwrap();
+            buf
+        };
+        let record = sector(17);
+        assert_eq!(&record[7..30], b"EL TORITO SPECIFICATION");
+        let lba = u32::from_le_bytes(record[0x47..0x4b].try_into().unwrap());
+        let catalog = sector(lba.into());
+        assert_eq!(catalog[32], 0x88);
+        let mut found = vec![catalog[1]];
+        // Her bolum: 32 baytlik baslik (0x90, sonuncuda 0x91), ardindan girdiler.
+        let mut at = 64;
+        while matches!(catalog[at], 0x90 | 0x91) {
+            let last = catalog[at] == 0x91;
+            found.push(catalog[at + 1]);
+            at += 32 * (1 + usize::from(catalog[at + 2]));
+            if last {
+                break;
+            }
+        }
+        found
+    }
+
+    /// Gercek Windows dosyalarindan ISO. CWB_TEST_ISO_ROOT: acilmis ISO klasoru,
+    /// CWB_TEST_ISO_OUT: yazilacak dosya. Sanal makinede acilisi denemek icin.
+    #[test]
+    #[ignore]
+    fn imapi2_writes_iso_from_real_files() {
+        let root = PathBuf::from(std::env::var("CWB_TEST_ISO_ROOT").unwrap());
+        let out = PathBuf::from(std::env::var("CWB_TEST_ISO_OUT").unwrap());
+        build_with_imapi2(&root, &out, "CWB_TEST", &std::env::temp_dir()).unwrap();
+        assert_eq!(boot_platforms(&out), [0, 0xEF]);
+    }
+
+    /// CD sinirindan (650 MB) buyuk ISO uretilebilmeli, BIOS ve UEFI ile acilmali. ~1,6 GB disk kullanir:
     /// `cargo test -- --ignored`
     #[test]
     #[ignore]
@@ -196,6 +250,8 @@ mod tests {
         let boot = root.join("efi").join("microsoft").join("boot");
         std::fs::create_dir_all(&boot).unwrap();
         std::fs::write(boot.join("efisys.bin"), vec![0u8; 1_474_560]).unwrap();
+        std::fs::create_dir_all(root.join("boot")).unwrap();
+        std::fs::write(root.join("boot").join("etfsboot.com"), vec![0u8; 4096]).unwrap();
         let size = 800 * 1024 * 1024;
         let big = std::fs::File::create(root.join("big.bin")).unwrap();
         big.set_len(size).unwrap();
@@ -204,8 +260,10 @@ mod tests {
         let out = dir.join("out.iso");
         let result = build_with_imapi2(&root, &out, "CWB_TEST", &dir);
         let written = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
+        let platforms = result.is_ok().then(|| boot_platforms(&out));
         let _ = std::fs::remove_dir_all(&dir);
         result.unwrap();
+        assert_eq!(platforms.unwrap(), [0, 0xEF]);
         assert!(written > size, "ISO cok kucuk: {written}");
     }
 }

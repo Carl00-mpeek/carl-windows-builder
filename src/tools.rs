@@ -1,5 +1,5 @@
-//! CarlUI Tools: kurulu Windows'un ayarlari. Bellek butunlugu (HVCI), oyun ve
-//! performans ayarlari, Store olmadan Store uygulamasi kurma.
+//! CarlUI Tools: kurulu Windows'un ayarlari (HVCI, oyun, sistem, guc plani)
+//! ve Store olmadan Store uygulamasi arayip kurma.
 //!
 //! Ayri bir program degildir: cwb.exe, adi "CarlUI Tools" ise ya da `tools`
 //! komutuyla acilinca bu pencereyi gosterir.
@@ -12,7 +12,7 @@ use crate::tr;
 use crate::util;
 use anyhow::{anyhow, bail, Context as _, Result};
 use eframe::egui::{self, RichText};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
@@ -280,6 +280,13 @@ enum When {
     Restart,
 }
 
+/// Ayarlar sayfasinda hangi bolumde durdugu.
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    Game,
+    System,
+}
+
 struct Setting {
     id: &'static str,
     name: (&'static str, &'static str),
@@ -289,6 +296,7 @@ struct Setting {
     /// Oyun icin onerilen; `None` ise oneri yok.
     game: Option<bool>,
     when: When,
+    group: Group,
     values: &'static [Value],
 }
 
@@ -306,6 +314,7 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: Some(true),
         when: When::Now,
+        group: Group::Game,
         values: &[Value {
             root: Root::User,
             key: r"Software\Microsoft\GameBar",
@@ -324,6 +333,7 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: Some(false),
         when: When::SignIn,
+        group: Group::Game,
         values: &[
             Value {
                 root: Root::User,
@@ -354,6 +364,7 @@ const SETTINGS: &[Setting] = &[
         default: None,
         game: Some(true),
         when: When::Restart,
+        group: Group::Game,
         values: &[Value {
             root: Root::Machine,
             key: r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
@@ -372,6 +383,7 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: Some(false),
         when: When::Now,
+        group: Group::Game,
         values: &[
             Value {
                 root: Root::User,
@@ -406,6 +418,7 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: Some(false),
         when: When::SignIn,
+        group: Group::System,
         values: &[Value {
             root: Root::User,
             key: r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -427,13 +440,23 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: None,
         when: When::Restart,
-        values: &[Value {
-            root: Root::Machine,
-            key: r"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy",
-            name: "LetAppsRunInBackground",
-            on: Data::Absent,
-            off: Data::Number(2),
-        }],
+        group: Group::System,
+        values: &[
+            Value {
+                root: Root::Machine,
+                key: r"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy",
+                name: "LetAppsRunInBackground",
+                on: Data::Absent,
+                off: Data::Number(2),
+            },
+            Value {
+                root: Root::User,
+                key: r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications",
+                name: "GlobalUserDisabled",
+                on: Data::Absent,
+                off: Data::Number(1),
+            },
+        ],
     },
     Setting {
         id: "fast-startup",
@@ -445,12 +468,153 @@ const SETTINGS: &[Setting] = &[
         default: Some(true),
         game: None,
         when: When::Now,
+        group: Group::System,
         values: &[Value {
             root: Root::Machine,
             key: r"SYSTEM\CurrentControlSet\Control\Session Manager\Power",
             name: "HiberbootEnabled",
             on: Data::Number(1),
             off: Data::Number(0),
+        }],
+    },
+    Setting {
+        id: "fullscreen-optimizations",
+        name: ("Tam ekran iyileştirmeleri", "Fullscreen optimizations"),
+        info: (
+            "Tam ekran oyunlar pencereli gibi çalışır; Alt+Tab hızlı olur ve bildirimler üstte görünür. Kapatınca oyunlar gerçek tam ekrana geçer; bazı eski oyunlarda gecikme azalabilir.",
+            "Fullscreen games run much like windowed ones, so Alt+Tab is fast and notifications show on top. When it is off, games use real exclusive fullscreen, which can lower latency in some older games.",
+        ),
+        default: Some(true),
+        game: None,
+        when: When::SignIn,
+        group: Group::Game,
+        values: &[
+            Value {
+                root: Root::User,
+                key: r"System\GameConfigStore",
+                name: "GameDVR_HonorUserFSEBehaviorMode",
+                on: Data::Number(0),
+                off: Data::Number(1),
+            },
+            Value {
+                root: Root::User,
+                key: r"System\GameConfigStore",
+                name: "GameDVR_DXGIHonorFSEWindowsCompatible",
+                on: Data::Number(0),
+                off: Data::Number(1),
+            },
+            Value {
+                root: Root::User,
+                key: r"System\GameConfigStore",
+                name: "GameDVR_FSEBehaviorMode",
+                on: Data::Number(2),
+                off: Data::Number(2),
+            },
+            Value {
+                root: Root::User,
+                key: r"System\GameConfigStore",
+                name: "GameDVR_FSEBehavior",
+                on: Data::Absent,
+                off: Data::Number(2),
+            },
+        ],
+    },
+    Setting {
+        id: "mpo",
+        name: ("Çok düzlemli kaplama (MPO)", "Multiplane overlay (MPO)"),
+        info: (
+            "Ekran kartının pencereleri ayrı katmanlarda göstermesi. Bazı sürücülerde ekranda titreme ya da takılmaya yol açar; böyle bir sorun görürseniz kapatın.",
+            "Lets the graphics card show windows on separate layers. With some drivers it causes flicker or stutter; turn it off if you see that.",
+        ),
+        default: Some(true),
+        game: None,
+        when: When::Restart,
+        group: Group::Game,
+        values: &[Value {
+            root: Root::Machine,
+            key: r"SOFTWARE\Microsoft\Windows\Dwm",
+            name: "OverlayTestMode",
+            on: Data::Absent,
+            off: Data::Number(5),
+        }],
+    },
+    Setting {
+        id: "sysmain",
+        name: ("SysMain (Superfetch)", "SysMain (Superfetch)"),
+        info: (
+            "Sık açtığınız programları önceden belleğe yükler. SSD'de faydası azdır; kapatınca boştaki bellek kullanımı ve disk etkinliği azalır.",
+            "Loads programs you open often into memory in advance. It helps little on an SSD; turning it off lowers idle memory use and disk activity.",
+        ),
+        default: Some(true),
+        game: None,
+        when: When::Restart,
+        group: Group::System,
+        values: &[Value {
+            root: Root::Machine,
+            key: r"SYSTEM\CurrentControlSet\Services\SysMain",
+            name: "Start",
+            on: Data::Number(2),
+            off: Data::Number(4),
+        }],
+    },
+    Setting {
+        id: "svchost-group",
+        name: (
+            "Hizmetleri grupla (daha az bellek)",
+            "Group services (less memory)",
+        ),
+        info: (
+            "Windows hizmetleri ayrı ayrı yerine birkaç ortak süreçte çalışır; boştaki bellek kullanımı azalır. Bir hizmet çökerse aynı süreçteki diğerleri de durur.",
+            "Windows services run together in a few shared processes instead of one each, so idle memory use goes down. If one service crashes, the others in its process stop too.",
+        ),
+        default: Some(false),
+        game: None,
+        when: When::Restart,
+        group: Group::System,
+        values: &[Value {
+            root: Root::Machine,
+            key: r"SYSTEM\CurrentControlSet\Control",
+            name: "SvcHostSplitThresholdInKB",
+            on: Data::Number(0xFFFF_FFFF),
+            off: Data::Number(0x0038_0000),
+        }],
+    },
+    Setting {
+        id: "short-names",
+        name: ("8.3 kısa dosya adları", "8.3 short file names"),
+        info: (
+            "Her dosyaya eski DOS programları için PROGRA~1 gibi ikinci bir ad verilir. Kapatınca dosya oluşturmak biraz hızlanır; çok eski programlar etkilenebilir. Var olan adlar silinmez.",
+            "Every file gets a second name such as PROGRA~1 for old DOS programs. Turning it off makes creating files a little faster; very old programs may be affected. Existing names are kept.",
+        ),
+        default: Some(true),
+        game: None,
+        when: When::Now,
+        group: Group::System,
+        values: &[Value {
+            root: Root::Machine,
+            key: r"SYSTEM\CurrentControlSet\Control\FileSystem",
+            name: "NtfsDisable8dot3NameCreation",
+            on: Data::Number(2),
+            off: Data::Number(1),
+        }],
+    },
+    Setting {
+        id: "ntfs-memory",
+        name: ("NTFS'e daha çok bellek", "More memory for NTFS"),
+        info: (
+            "Dosya sistemi önbelleği için daha çok bellek ayrılır. Çok dosyayla çalışırken hızlanabilir; 8 GB'den az bellekte açmayın.",
+            "More memory is set aside for the file system cache. It can be faster when working with many files; do not turn it on with less than 8 GB of memory.",
+        ),
+        default: Some(false),
+        game: None,
+        when: When::Restart,
+        group: Group::System,
+        values: &[Value {
+            root: Root::Machine,
+            key: r"SYSTEM\CurrentControlSet\Control\FileSystem",
+            name: "NtfsMemoryUsage",
+            on: Data::Number(2),
+            off: Data::Absent,
         }],
     },
 ];
@@ -606,12 +770,91 @@ const STORE_APPS: &[(&str, &str, &[StoreApp])] = &[
     ),
 ];
 
-fn store_name(id: &str) -> String {
-    STORE_APPS
-        .iter()
-        .flat_map(|g| g.2)
-        .find(|a| a.0 == id)
-        .map_or_else(|| id.to_string(), |a| t(a.1, a.2).to_string())
+fn listed_name(id: &str) -> Option<&'static str> {
+    let app = STORE_APPS.iter().flat_map(|g| g.2).find(|a| a.0 == id)?;
+    Some(t(app.1, app.2))
+}
+
+/// Store aramasinda bulunan uygulama.
+#[derive(serde::Deserialize, Clone)]
+struct Found {
+    id: String,
+    name: String,
+    #[serde(default)]
+    publisher: String,
+}
+
+/// Microsoft Store uygulamasinin kendi kullandigi arama. Winget'in arama
+/// hizmeti Spotify, Discord gibi bircok uygulamayi bulmuyor.
+/// Yalnizca ucretsiz Store paketleri dondurulur; XP ile baslayan masaustu
+/// programlari AppInstallManager ile kurulamaz.
+fn search_store(query: &str) -> Result<Vec<Found>> {
+    // Aranan metin kacis gerektirmesin diye ortam degiskeniyle verilir.
+    const SCRIPT: &str = r"$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$market = [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName
+$q = [uri]::EscapeDataString($env:CWB_QUERY)
+$r = Invoke-RestMethod -UseBasicParsing -Uri ('https://storeedgefd.dsx.mp.microsoft.com/v9.0/search?market={0}&locale={1}&deviceFamily=Windows.Desktop&query={2}' -f $market, $env:CWB_LOCALE, $q)
+ConvertTo-Json -Compress -InputObject @($r.Payload.SearchResults | Where-Object { $_.Price -eq 0 } | ForEach-Object { @{ id = [string]$_.ProductId; name = [string]$_.Title; publisher = [string]$_.PublisherName } })";
+    let locale = match lang::current().code() {
+        "tr" => "tr-TR",
+        _ => "en-US",
+    };
+    let out = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            SCRIPT,
+        ])
+        .env("CWB_QUERY", query)
+        .env("CWB_LOCALE", locale)
+        .stdin(Stdio::null())
+        .creation_flags(util::CREATE_NO_WINDOW)
+        .output()
+        .context("powershell.exe")?;
+    if !out.status.success() {
+        let e = String::from_utf8_lossy(&out.stderr);
+        let first = e
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .trim();
+        bail!(tr!(
+            "Store'da aranamadı. İnternet bağlantısını denetleyin. {first}",
+            "Could not search the Store. Check the internet connection. {first}"
+        ));
+    }
+    let found: Vec<Found> = serde_json::from_slice(&out.stdout).context("Store")?;
+    Ok(tidy_found(found))
+}
+
+/// Store paketi mi? Degilse (XP...) masaustu programidir, gosterilir ama kurulamaz.
+fn is_package(id: &str) -> bool {
+    id.len() == 12 && id.starts_with('9')
+}
+
+/// Store paketleri once, masaustu programlari sonra; tekrarlar atilir.
+fn tidy_found(found: Vec<Found>) -> Vec<Found> {
+    let mut seen = BTreeSet::new();
+    let (mut packages, programs): (Vec<Found>, Vec<Found>) = found
+        .into_iter()
+        .filter(|f| (is_package(&f.id) || f.id.starts_with("XP")) && seen.insert(f.id.clone()))
+        .partition(|f| is_package(&f.id));
+    packages.extend(programs);
+    packages
+}
+
+/// Aranan metin bir Store baglantisi ya da kimligi mi?
+fn is_link(text: &str) -> bool {
+    let text = text.trim().to_ascii_lowercase();
+    text.contains("microsoft.com")
+        || text.starts_with("ms-windows-store:")
+        || (!text.contains(' ') && text.len() == 12 && text.starts_with('9'))
+        || (!text.contains(' ') && text.len() == 14 && text.starts_with("xp"))
 }
 
 /// Store baglantisindan ya da dogrudan yazilan metinden uygulama kimligi.
@@ -736,14 +979,14 @@ fn install_apps(ids: &[String], send: &dyn Fn(Msg)) -> Result<()> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
-    Security,
-    Performance,
+    Settings,
     Store,
 }
 
 enum Msg {
     Security(Result<Security>),
     Plan(Result<bool>),
+    Found(Result<Vec<Found>>),
     App(Option<String>, Progress),
     InstallEnded(Result<()>),
 }
@@ -762,9 +1005,14 @@ struct Tools {
     /// Guc plani okunuyor ya da degisiyor.
     plan_busy: bool,
     picked: BTreeSet<String>,
-    /// Baglantiyla eklenen uygulamalar.
+    /// Aramada ya da baglantiyla bulunup listede olmayanlarin adi ve yapimcisi.
+    names: BTreeMap<String, (String, String)>,
+    /// Secilip son arama sonuclarinda gorunmeyenler, eklenme sirasiyla.
     added: Vec<String>,
-    link: String,
+    query: String,
+    searching: bool,
+    /// `None`: henuz aranmadi.
+    results: Option<Vec<String>>,
     installing: bool,
     installs: Vec<(String, Progress)>,
     status: Option<(bool, String)>,
@@ -777,7 +1025,7 @@ impl Tools {
         let (tx, rx) = channel();
         let mut app = Tools {
             reg: Registry { user },
-            tab: Tab::Security,
+            tab: Tab::Settings,
             security: None,
             hvci: false,
             hvci_locked: false,
@@ -786,8 +1034,11 @@ impl Tools {
             plan: false,
             plan_busy: true,
             picked: BTreeSet::new(),
+            names: BTreeMap::new(),
             added: Vec::new(),
-            link: String::new(),
+            query: String::new(),
+            searching: false,
+            results: None,
             installing: false,
             installs: Vec::new(),
             status: None,
@@ -837,6 +1088,16 @@ impl Tools {
                 Msg::Plan(result) => {
                     self.plan_busy = false;
                     result.map(|on| self.plan = on)
+                }
+                Msg::Found(result) => {
+                    self.searching = false;
+                    result.map(|found| {
+                        let ids = found.iter().map(|f| f.id.clone()).collect();
+                        for f in found {
+                            self.names.insert(f.id, (f.name, f.publisher));
+                        }
+                        self.results = Some(ids);
+                    })
                 }
                 Msg::App(Some(id), progress) => {
                     if let Some(i) = self.installs.iter_mut().find(|i| i.0 == id) {
@@ -902,15 +1163,79 @@ impl Tools {
         });
     }
 
-    fn security_tab(&mut self, ui: &mut egui::Ui) {
+    fn settings_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            t("Bellek bütünlüğü", "Memory integrity"),
+            t("Ayarlar", "Settings"),
             t(
-                "Riot Games (Vanguard) ve bazı hile önleme programları bunu isteyebilir.",
-                "Riot Games (Vanguard) and some other anti-cheat programs may ask for this.",
+                "Her ayar Windows'un kendi ayarıdır ve istediğiniz zaman geri alınabilir.",
+                "These are all settings of Windows itself and can be changed back at any time.",
             ),
         );
+        self.hvci_section(ui);
+
+        look::section(ui, t("Oyun", "Gaming"));
+        let all = |pick: fn(&Setting) -> Option<bool>| -> Vec<(usize, bool)> {
+            let list = SETTINGS.iter().enumerate();
+            list.filter_map(|(i, s)| Some((i, pick(s)?))).collect()
+        };
+        ui.horizontal(|ui| {
+            let game = t("Oyun için önerilen", "Recommended for games");
+            if ui.add(look::primary(icon::CHECK, game)).clicked() {
+                self.change(&all(|s| s.game));
+            }
+            let default = t("Windows varsayılanı", "Windows defaults");
+            if ui.add(look::button(icon::REFRESH, default)).clicked() {
+                self.change(&all(|s| s.default));
+            }
+        });
+        ui.add_space(6.0);
+        self.setting_tiles(ui, Group::Game);
+
+        look::section(ui, t("Sistem", "System"));
+        self.setting_tiles(ui, Group::System);
+
+        look::section(ui, t("Güç planı", "Power plan"));
+        let mut tile = look::Tile::switch(
+            "CarlUI - Performance",
+            t(
+                "Fişe takılıyken işlemciyi yüksek hızda tutar ve güç tasarrufunu azaltır; daha çok elektrik harcar. Pilde Dengeli gibi çalışır. Kapatınca Dengeli plana dönülür.",
+                "Keeps the processor at high speed and saves less power while plugged in; it uses more electricity. On battery it works like Balanced. Turning it off goes back to Balanced.",
+            ),
+            self.plan,
+        );
+        tile.enabled = !self.plan_busy;
+        if look::tiles(ui, &[tile]).is_some() {
+            let on = !self.plan;
+            self.plan_busy = true;
+            self.spawn(ui.ctx(), move |send| send(Msg::Plan(set_plan(on))));
+        }
+    }
+
+    fn setting_tiles(&mut self, ui: &mut egui::Ui, group: Group) {
+        let indexes: Vec<usize> = (0..SETTINGS.len())
+            .filter(|&i| SETTINGS[i].group == group)
+            .collect();
+        let tiles: Vec<look::Tile> = indexes
+            .iter()
+            .map(|&i| {
+                let s = &SETTINGS[i];
+                look::Tile::switch(
+                    t(s.name.0, s.name.1),
+                    t(s.info.0, s.info.1),
+                    self.settings[i],
+                )
+            })
+            .collect();
+        if let Some(n) = look::tiles(ui, &tiles) {
+            let i = indexes[n];
+            self.change(&[(i, !self.settings[i])]);
+        }
+    }
+
+    fn hvci_section(&mut self, ui: &mut egui::Ui) {
+        const NAME: (&str, &str) = ("HVCI (Bellek Bütünlüğü)", "HVCI (Memory integrity)");
+        look::section(ui, t(NAME.0, NAME.1));
         let on_off = |on| {
             if on {
                 t("Açık", "On")
@@ -951,7 +1276,7 @@ impl Tools {
         ui.add_space(6.0);
 
         let mut tile = look::Tile::switch(
-            t("Bellek bütünlüğü (HVCI)", "Memory integrity (HVCI)"),
+            t(NAME.0, NAME.1),
             t(
                 "Windows Güvenliği > Cihaz güvenliği > Çekirdek yalıtımı altındaki ayarın aynısı. Sürücülerin doğruluğunu sanallaştırmayla korunan bir alanda denetler. Yeniden başlatınca geçerli olur.",
                 "The same setting as Windows Security > Device security > Core isolation. It checks drivers in an area protected by virtualization. It takes effect after a restart.",
@@ -982,104 +1307,35 @@ impl Tools {
                 ui,
                 icon::INFO,
                 look::ORANGE,
-                t(
-                    "Açık ama şu an çalışmıyor. Yeniden başlattıktan sonra da böyleyse BIOS'ta sanallaştırmayı (VT-x ya da SVM) ve Secure Boot'u açın, uyumsuz eski sürücüleri kaldırın.",
-                    "It is turned on but not running. If this stays the same after a restart, turn on virtualization (VT-x or SVM) and Secure Boot in the BIOS and remove old, incompatible drivers.",
-                ),
-                |_| {},
+                t("Açık ama şu an çalışmıyor.", "Turned on but not running."),
+                |ui| {
+                    look::info(
+                        ui,
+                        "HVCI",
+                        t(
+                            "Yeniden başlattıktan sonra da böyleyse BIOS'ta sanallaştırmayı (VT-x ya da SVM) ve Secure Boot'u açın, uyumsuz eski sürücüleri kaldırın.",
+                            "If this stays the same after a restart, turn on virtualization (VT-x or SVM) and Secure Boot in the BIOS and remove old, incompatible drivers.",
+                        ),
+                    )
+                },
             );
         }
-
-        look::section(ui, t("Açmalı mıyım?", "Should I turn it on?"));
-        look::card(ui, |ui| {
-            for text in [
-                t(
-                    "Vanguard isterse açın. TPM 2.0, Secure Boot ve IOMMU da isteyebilir; bunlar BIOS'tan açılır.",
-                    "Turn it on if Vanguard asks for it. Vanguard may also ask for TPM 2.0, Secure Boot and IOMMU, which are turned on in the BIOS.",
-                ),
-                t(
-                    "Kapatmak bazı oyunlarda performansı artırabilir ama zararlı sürücülere karşı korumayı azaltır.",
-                    "Turning it off can improve performance in some games but lowers protection against malicious drivers.",
-                ),
-                t(
-                    "Açtıktan sonra Windows başlamazsa kurtarma ortamında Komut İstemi'ni açıp şunu çalıştırın:",
-                    "If Windows does not start after turning it on, open Command Prompt in the recovery environment and run:",
-                ),
-            ] {
-                ui.label(text);
-            }
-            let command = format!("reg add \"HKLM\\{HVCI}\" /v Enabled /t REG_DWORD /d 0 /f");
-            ui.label(RichText::new(command).monospace());
-            ui.horizontal_wrapped(|ui| {
-                ui.hyperlink_to(
-                    t("Riot'un açıklaması", "Riot's explanation"),
-                    "https://support.riotgames.com/en-us/riot/support-tools/enabling-memory-integrity",
-                );
-                ui.hyperlink_to(
-                    t("Microsoft'un açıklaması", "Microsoft's explanation"),
-                    "https://learn.microsoft.com/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity",
-                );
-            });
-        });
     }
 
-    fn performance_tab(&mut self, ui: &mut egui::Ui) {
-        look::title(
-            ui,
-            t("Performans", "Performance"),
-            t(
-                "Her ayar Windows'un kendi ayarıdır ve istediğiniz zaman geri alınabilir.",
-                "These are all settings of Windows itself and can be changed back at any time.",
-            ),
-        );
-        let all = |pick: fn(&Setting) -> Option<bool>| -> Vec<(usize, bool)> {
-            let list = SETTINGS.iter().enumerate();
-            list.filter_map(|(i, s)| Some((i, pick(s)?))).collect()
-        };
-        ui.horizontal(|ui| {
-            let game = t("Oyun için önerilen", "Recommended for games");
-            if ui.add(look::primary(icon::CHECK, game)).clicked() {
-                self.change(&all(|s| s.game));
-            }
-            let default = t("Windows varsayılanı", "Windows defaults");
-            if ui.add(look::button(icon::REFRESH, default)).clicked() {
-                self.change(&all(|s| s.default));
-            }
-        });
-        ui.add_space(6.0);
-        let tiles: Vec<look::Tile> = SETTINGS
-            .iter()
-            .zip(&self.settings)
-            .map(|(s, on)| look::Tile::switch(t(s.name.0, s.name.1), t(s.info.0, s.info.1), *on))
-            .collect();
-        if let Some(i) = look::tiles(ui, &tiles) {
-            self.change(&[(i, !self.settings[i])]);
-        }
-
-        look::section(ui, t("Güç planı", "Power plan"));
-        let mut tile = look::Tile::switch(
-            "CarlUI - Performance",
-            t(
-                "Fişe takılıyken işlemciyi yüksek hızda tutar ve güç tasarrufunu azaltır; daha çok elektrik harcar. Pilde Dengeli gibi çalışır. Kapatınca Dengeli plana dönülür.",
-                "Keeps the processor at high speed and saves less power while plugged in; it uses more electricity. On battery it works like Balanced. Turning it off goes back to Balanced.",
-            ),
-            self.plan,
-        );
-        tile.enabled = !self.plan_busy;
-        if look::tiles(ui, &[tile]).is_some() {
-            let on = !self.plan;
-            self.plan_busy = true;
-            self.spawn(ui.ctx(), move |send| send(Msg::Plan(set_plan(on))));
-        }
+    fn app_name(&self, id: &str) -> String {
+        listed_name(id)
+            .map(str::to_string)
+            .or_else(|| self.names.get(id).map(|n| n.0.clone()))
+            .unwrap_or_else(|| id.to_string())
     }
 
     fn store_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
-            t("Store uygulamaları", "Store apps"),
+            "Store",
             t(
-                "Ücretsiz uygulamaları Microsoft'un sunucularından indirip kurar. Microsoft Store'un kurulu olması gerekmez.",
-                "Downloads free apps from Microsoft's servers and installs them. The Microsoft Store does not have to be installed.",
+                "Microsoft Store'daki ücretsiz uygulamaları arayıp Microsoft'un sunucularından kurar. Microsoft Store'un kurulu olması gerekmez.",
+                "Searches the Microsoft Store for free apps and installs them from Microsoft's servers. The Microsoft Store does not have to be installed.",
             ),
         );
         if !self.installs.is_empty() {
@@ -1088,7 +1344,7 @@ impl Tools {
                     let (g, color, text) = progress.show();
                     ui.horizontal_wrapped(|ui| {
                         look::glyph(ui, g, 14.0, color);
-                        ui.label(RichText::new(store_name(id)).font(look::bold(13.5)));
+                        ui.label(RichText::new(self.app_name(id)).font(look::bold(13.5)));
                         look::dim(ui, &text);
                     });
                 }
@@ -1099,44 +1355,79 @@ impl Tools {
     }
 
     fn store_choices(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let edit = look::input(&mut self.query)
+                .hint_text(t(
+                    "Uygulama adı ya da Store bağlantısı",
+                    "App name or Store link",
+                ))
+                .desired_width(ui.available_width() - 110.0);
+            let left = ui.add(edit).lost_focus();
+            let entered = left && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let label = if self.searching {
+                "…"
+            } else {
+                t("Ara", "Search")
+            };
+            let search = look::button(icon::SEARCH, label);
+            if ui.add_enabled(!self.searching, search).clicked() || entered {
+                self.search(ui.ctx());
+            }
+        });
+        ui.add_space(4.0);
         let count = self.picked.len();
         let label = tr!("Seçilenleri kur ({count})", "Install selected ({count})");
         let install = look::primary(icon::DOWNLOAD, &label);
-        if ui.add_enabled(count > 0, install).clicked() {
+        let clicked = ui
+            .horizontal(|ui| {
+                let clicked = ui.add_enabled(count > 0, install).clicked();
+                look::info(
+                    ui,
+                    "Store",
+                    t(
+                        "Yalnızca ücretsiz Store uygulamaları kurulabilir. Kurduğunuz her uygulama kendi lisans koşullarına tabidir. Windows Update kapalıysa kurulum süresince açılır, sonra yeniden kapatılır.",
+                        "Only free Store apps can be installed. Each app you install has its own license terms. If Windows Update is off, it is turned on during the installation and then off again.",
+                    ),
+                );
+                clicked
+            })
+            .inner;
+        if clicked {
             let ids: Vec<String> = std::mem::take(&mut self.picked).into_iter().collect();
             self.installs = ids.iter().map(|i| (i.clone(), Progress::Waiting)).collect();
+            self.added.clear();
             self.installing = true;
             self.status = None;
             self.spawn(ui.ctx(), move |send| {
                 send(Msg::InstallEnded(install_apps(&ids, send)));
             });
         }
-        look::dim(
-            ui,
-            t(
-                "Kurduğunuz her uygulama kendi lisans koşullarına tabidir. Windows Update kapalıysa kurulum süresince açılır, sonra yeniden kapatılır.",
-                "Each app you install has its own license terms. If Windows Update is off, it is turned on during the installation and then off again.",
-            ),
-        );
 
-        look::section(ui, t("Bağlantıyla ekle", "Add by link"));
-        ui.horizontal(|ui| {
-            let edit = look::input(&mut self.link)
-                .hint_text("https://apps.microsoft.com/detail/…")
-                .desired_width(ui.available_width() - 110.0);
-            let left = ui.add(edit).lost_focus();
-            let entered = left && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let add = look::button(icon::CHECK, t("Ekle", "Add"));
-            if ui.add(add).clicked() || entered {
-                self.add_link();
+        // Secilip artik ekranda olmayanlar kaybolmasin.
+        let shown: BTreeSet<&String> = self.results.iter().flatten().collect();
+        let added: Vec<String> = self
+            .added
+            .iter()
+            .filter(|id| self.picked.contains(*id) && !shown.contains(id))
+            .cloned()
+            .collect();
+        if !added.is_empty() {
+            look::section(ui, t("Seçilenler", "Selected"));
+            self.app_tiles(ui, &added);
+        }
+        if let Some(results) = self.results.clone() {
+            look::section(ui, t("Arama sonuçları", "Search results"));
+            if results.is_empty() {
+                look::dim(
+                    ui,
+                    t(
+                        "Kurulabilecek bir Store uygulaması bulunamadı.",
+                        "No Store app that can be installed was found.",
+                    ),
+                );
             }
-        });
-        ui.horizontal_wrapped(|ui| {
-            look::dim(ui, t("Uygulama aramak için:", "To search for apps:"));
-            ui.hyperlink_to("apps.microsoft.com", "https://apps.microsoft.com");
-        });
-        let added = self.added.clone();
-        self.app_tiles(ui, &added);
+            self.app_tiles(ui, &results);
+        }
 
         for (tr_title, en_title, apps) in STORE_APPS {
             look::section(ui, t(tr_title, en_title));
@@ -1145,16 +1436,25 @@ impl Tools {
         }
     }
 
-    fn add_link(&mut self) {
-        match store_id(&self.link) {
+    /// Baglanti ya da kimlik yazildiysa uygulamayi secer, yoksa Store'da arar.
+    fn search(&mut self, ctx: &egui::Context) {
+        let query = self.query.trim().to_string();
+        if query.is_empty() {
+            return;
+        }
+        self.status = None;
+        if !is_link(&query) {
+            self.searching = true;
+            self.spawn(ctx, move |send| send(Msg::Found(search_store(&query))));
+            return;
+        }
+        match store_id(&query) {
             Ok(id) => {
-                // Listede zaten varsa orada isaretlenir.
-                if store_name(&id) == id && !self.added.contains(&id) {
+                if listed_name(&id).is_none() && !self.added.contains(&id) {
                     self.added.push(id.clone());
                 }
                 self.picked.insert(id);
-                self.link.clear();
-                self.status = None;
+                self.query.clear();
             }
             Err(e) => self.status = Some((false, e.to_string())),
         }
@@ -1163,11 +1463,28 @@ impl Tools {
     fn app_tiles(&mut self, ui: &mut egui::Ui, ids: &[String]) {
         let tiles: Vec<look::Tile> = ids
             .iter()
-            .map(|id| look::Tile::switch(&store_name(id), "", self.picked.contains(id)))
+            .map(|id| {
+                let publisher = self.names.get(id).map_or("", |n| n.1.as_str());
+                let mut tile =
+                    look::Tile::switch(&self.app_name(id), publisher, self.picked.contains(id));
+                if !is_package(id) {
+                    tile.enabled = false;
+                    tile.tag = t(
+                        "Masaüstü programı; yapımcısının sitesinden indirin",
+                        "Desktop program; download it from its maker's site",
+                    )
+                    .into();
+                }
+                tile
+            })
             .collect();
         if let Some(i) = look::tiles(ui, &tiles) {
-            if !self.picked.remove(&ids[i]) {
-                self.picked.insert(ids[i].clone());
+            let id = &ids[i];
+            if !self.picked.remove(id) {
+                self.picked.insert(id.clone());
+                if listed_name(id).is_none() && !self.added.contains(id) {
+                    self.added.push(id.clone());
+                }
             }
         }
     }
@@ -1175,17 +1492,8 @@ impl Tools {
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         gui::sidebar_head(ui, NAME);
         for (tab, g, name) in [
-            (
-                Tab::Security,
-                icon::SHIELD,
-                t("Bellek bütünlüğü", "Memory integrity"),
-            ),
-            (Tab::Performance, icon::TEST, t("Performans", "Performance")),
-            (
-                Tab::Store,
-                icon::APPS,
-                t("Store uygulamaları", "Store apps"),
-            ),
+            (Tab::Settings, icon::GEAR, t("Ayarlar", "Settings")),
+            (Tab::Store, icon::APPS, "Store"),
         ] {
             if look::nav(ui, g, name, "", self.tab == tab) {
                 self.tab = tab;
@@ -1228,8 +1536,7 @@ impl eframe::App for Tools {
                         let width = (ui.available_width() - 10.0).min(look::WIDTH_MAX);
                         ui.set_max_width(width);
                         match self.tab {
-                            Tab::Security => self.security_tab(ui),
-                            Tab::Performance => self.performance_tab(ui),
+                            Tab::Settings => self.settings_tab(ui),
                             Tab::Store => self.store_tab(ui),
                         }
                         ui.add_space(12.0);
@@ -1280,6 +1587,50 @@ mod tests {
         );
         assert_eq!(p("fail No service"), (None, Progress::failed("No service")));
         assert!(parse_progress("something else").is_none());
+    }
+
+    #[test]
+    fn links_and_names_are_told_apart() {
+        for s in [
+            "9NKSQGP7F2NH",
+            "https://apps.microsoft.com/detail/9nksqgp7f2nh",
+            "ms-windows-store://pdp/?ProductId=9NKSQGP7F2NH",
+            "XPDDT99J9GKB5C",
+        ] {
+            assert!(is_link(s), "{s}");
+        }
+        for s in ["whatsapp", "discord", "9gag app", "visual studio code"] {
+            assert!(!is_link(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn packages_come_before_programs() {
+        let f = |id: &str| Found {
+            id: id.into(),
+            name: id.into(),
+            publisher: String::new(),
+        };
+        let kept = tidy_found(vec![
+            f("XPDDT99J9GKB5C"),
+            f("9NKSQGP7F2NH"),
+            f("9NKSQGP7F2NH"),
+            f("WRONG"),
+        ]);
+        let ids: Vec<_> = kept.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["9NKSQGP7F2NH", "XPDDT99J9GKB5C"]);
+    }
+
+    #[test]
+    fn settings_have_unique_ids_and_values() {
+        let ids: BTreeSet<_> = SETTINGS.iter().map(|s| s.id).collect();
+        assert_eq!(ids.len(), SETTINGS.len());
+        // Ilk deger durumu belirler; acik ve kapali ayirt edilebilmeli.
+        for s in SETTINGS {
+            let v = &s.values[0];
+            let absent = |d: Data| matches!(d, Data::Absent);
+            assert!(!(absent(v.on) && absent(v.off)), "{}", s.id);
+        }
     }
 
     #[test]

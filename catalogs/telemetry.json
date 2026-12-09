@@ -1120,6 +1120,26 @@
           "value": 0
         }
       ]
+    },
+    {
+      "id": "perf.gaming",
+      "name": "Fare ivmesi kapalı, GPU zamanlaması açık",
+      "category": "Performans",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Fare ivmesi (\"İşaretçi hassasiyetini artır\") kapatılır: imleç, fareyi ne kadar hızlı oynattığınıza bakmadan aynı mesafeyi gider. Donanım hızlandırmalı GPU zamanlaması açılır; ekran kartı ve sürücüsü desteklemiyorsa etkisi olmaz. İkisi de CarlUI Tools'tan değiştirilebilir.",
+      "en": {
+        "name": "Mouse acceleration off, GPU scheduling on",
+        "category": "Performance",
+        "description": "Mouse acceleration (\"Enhance pointer precision\") is turned off, so the pointer moves the same distance no matter how fast you move the mouse. Hardware-accelerated GPU scheduling is turned on; it has no effect if the graphics card and its driver do not support it. Both can be changed in CarlUI Tools."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseSpeed", "kind": "SZ", "value": "0" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseThreshold1", "kind": "SZ", "value": "0" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseThreshold2", "kind": "SZ", "value": "0" },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\GraphicsDrivers", "name": "HwSchMode", "kind": "DWORD", "value": 2 }
+      ],
+      "reversible": true
     }
   ],
   "presets": [
@@ -1172,6 +1192,7 @@
         "tel.suggestions",
         "tel.input",
         "tel.edge",
+        "perf.gaming",
         "sys.windowsupdate"
       ]
     },
@@ -1203,7 +1224,8 @@
         "tel.websearch",
         "tel.suggestions",
         "tel.input",
-        "tel.edge"
+        "tel.edge",
+        "perf.gaming"
       ]
     }
   ]

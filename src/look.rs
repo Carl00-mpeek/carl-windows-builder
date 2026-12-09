@@ -176,15 +176,40 @@ pub fn logo(ui: &mut Ui, size: f32) {
 
 // ---- Yazi ----
 
+// Tasarim kurali: sayfada uzun aciklama yazilmaz. Aciklama "i" dugmesine konur
+// (`info`); fare 1 saniye ustunde durunca gorunur, tiklayinca baska bir yere
+// tiklanana kadar acik kalir. `dim` yalnizca kisa durum yazilari icindir.
+
+/// Sayfa basligi; `note` basligin yanindaki "i" dugmesinde durur.
 pub fn title(ui: &mut Ui, text: &str, note: &str) {
-    ui.heading(text);
-    dim(ui, note);
+    ui.horizontal(|ui| {
+        ui.heading(text);
+        if !note.is_empty() {
+            info(ui, text, note);
+        }
+    });
     ui.add_space(8.0);
 }
 
 pub fn section(ui: &mut Ui, text: &str) {
+    section_info(ui, text, "");
+}
+
+/// Bolum basligi; `note` bossa "i" dugmesi cizilmez.
+pub fn section_info(ui: &mut Ui, text: &str, note: &str) {
     ui.add_space(10.0);
-    ui.label(RichText::new(text).font(bold(13.0)).color(white(0.7)));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(text).font(bold(13.0)).color(white(0.7)));
+        if !note.is_empty() {
+            info(ui, text, note);
+        }
+    });
+}
+
+/// Satir icinde "i" dugmesi; `name` ekran okuyucuya ve kimlige gider.
+pub fn info(ui: &mut Ui, name: &str, text: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+    info_at(ui, rect.center(), name, text);
 }
 
 pub fn dim(ui: &mut Ui, text: &str) {

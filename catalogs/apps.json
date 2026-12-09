@@ -1855,7 +1855,6 @@
         "cap.faxscan",
         "cap.powershellise",
         "cap.mspaint",
-        "cap.notepad",
         "feat.smb1",
         "feat.powershellv2"
       ]
@@ -1935,7 +1934,6 @@
         "cap.faxscan",
         "cap.powershellise",
         "cap.mspaint",
-        "cap.notepad",
         "feat.smb1",
         "feat.powershellv2"
       ]

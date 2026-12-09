@@ -433,12 +433,6 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     } else {
         util::warn(t("ADK DISM bulunamadi; sistem DISM'i kullanilacak. Win11 24H2+ imajlarda sorun cikarsa ADK Deployment Tools kurun.", "ADK DISM not found; using the system DISM. If Win11 24H2+ images cause trouble, install ADK Deployment Tools."));
     }
-    if iso::find_oscdimg().is_none() {
-        util::warn(t(
-            "oscdimg (ADK) yok; ISO uretimi IMAPI2 (yalnizca UEFI) ile denenecek.",
-            "oscdimg (ADK) not found; the ISO will be built with IMAPI2 (UEFI only).",
-        ));
-    }
 
     let base = base_dir();
     let apps_cat = catalog::load_catalog("apps.json", catalog::BUILTIN_APPS, &base)?;
@@ -677,6 +671,19 @@ fn build_inner(
             }
         }
 
+        // --- Fotograf Goruntuleyicisi ve varsayilan uygulamalar ---
+        if !dry_run {
+            if let Err(e) = extras::enable_photo_viewer(&mut hives) {
+                util::warn(&tr!(
+                    "Fotograf Goruntuleyicisi acilamadi: {e}",
+                    "Could not turn on Photo Viewer: {e}"
+                ));
+            }
+            if cfg.unattend.enabled {
+                extras::stage_defaults(&work.mnt)?;
+            }
+        }
+
         // --- Ilk acilis betigi: guc plani, ISLC, Update ---
         if extras::first_logon_command(cfg, tel_ids).is_some() {
             util::step(t(
@@ -808,6 +815,7 @@ fn build_inner(
             install_carlui: cfg.wants_carlui(),
             carlui_wallpaper: cfg.carlui_wallpaper,
             extra_command: extras::first_logon_command(cfg, tel_ids),
+            defaults_command: extras::defaults_command(cfg),
             bypass_hw: cfg.unattend.bypass_hw_check,
             bypass_nro: cfg.unattend.bypass_microsoft_account,
             local_account: cfg

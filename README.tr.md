@@ -57,9 +57,9 @@ Katalogdaki her öğeyi `src/guard.rs` denetler. Windows'u bozduğu bilinen işl
 - Windows 10/11 x64 ve yönetici izni
 - 30-40 GB boş alan; OneDrive gibi eşitlenen bir klasörde olmamalı
 - Bir Windows 10 ya da 11 ISO'su
-- Önerilen: [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install)'nin
+- İsteğe bağlı: [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install)'nin
   "Deployment Tools" bölümü. Bu bilgisayara kurulmalı, kurulum dosyalarını indirmek yetmez.
-  Olmazsa yeni ISO yalnızca UEFI ile açılır
+  İçindeki yeni DISM, Windows 11 24H2 ve sonrasını güncelleyebilir
 
 Başka bir şey kurmanız gerekmez. Ayrıca indirebileceğiniz yazılımlar, kaynakları ve
 lisansları ile `cwb.exe` içindeki kütüphaneler [THIRD-PARTY.md](THIRD-PARTY.md) dosyasındadır.

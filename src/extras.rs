@@ -4,6 +4,7 @@
 use crate::config::BuildConfig;
 use crate::lang::t;
 use crate::latest;
+use crate::registry::{Hive, OfflineHives};
 use crate::tools;
 use crate::tr;
 use crate::util;
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 pub const SCRIPT: &str = include_str!("first-logon.ps1");
 const BROWSER_SCRIPT: &str = include_str!("browser.ps1");
 const TURN_ON_SCRIPT: &str = include_str!("turn-on.ps1");
+const DEFAULTS_SCRIPT: &str = include_str!("defaults.ps1");
 /// Microsoft Store'un uygulama katalogundaki kimligi.
 pub const STORE: &str = "appx.store";
 /// Betiklerin imajdaki klasoru. Yalnizca yoneticiler yazabilir.
@@ -48,6 +50,66 @@ pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<Stri
             r"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\Files\cwb-first-logon.ps1{args}"
         )
     })
+}
+
+/// CarlUI kurulduktan sonra calisan, varsayilan uygulamalari ayarlayan komut.
+pub fn defaults_command(cfg: &BuildConfig) -> Option<String> {
+    cfg.unattend.enabled.then(|| {
+        r"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\Files\cwb-defaults.ps1".to_string()
+    })
+}
+
+/// Varsayilan uygulama betigini imaja koyar.
+pub fn stage_defaults(mnt: &Path) -> Result<()> {
+    let files = mnt.join(FILES);
+    util::ensure_dir(&files)?;
+    std::fs::write(files.join("cwb-defaults.ps1"), DEFAULTS_SCRIPT)?;
+    Ok(())
+}
+
+/// Windows Fotograf Goruntuleyicisi imajda duruyor ama yalnizca TIFF acmaya kayitli.
+/// Fotograflar uygulamasi silinse de resimler acilabilsin diye diger turler de eklenir.
+pub fn enable_photo_viewer(hives: &mut OfflineHives) -> Result<()> {
+    const DLL: &str = r#""%ProgramFiles%\Windows Photo Viewer\PhotoViewer.dll""#;
+    let open = format!(r"%SystemRoot%\System32\rundll32.exe {DLL}, ImageView_Fullscreen %1");
+    let types: [(&str, &[&str], &str); 6] = [
+        ("Bitmap", &[".bmp", ".dib"], "imageres.dll,-70"),
+        ("JFIF", &[".jfif"], "imageres.dll,-72"),
+        ("Jpeg", &[".jpg", ".jpeg", ".jpe"], "imageres.dll,-72"),
+        ("Gif", &[".gif"], "imageres.dll,-83"),
+        ("Png", &[".png"], "imageres.dll,-71"),
+        ("Wdp", &[".wdp", ".jxr"], "wmphoto.dll,-400"),
+    ];
+    let caps = r"Microsoft\Windows Photo Viewer\Capabilities\FileAssociations";
+    for (name, exts, icon) in types {
+        let prog = format!("PhotoViewer.FileAssoc.{name}");
+        let class = format!(r"Classes\{prog}");
+        hives.set_dword(Hive::Software, &class, "ImageOptionFlags", 1)?;
+        hives.set_expand_sz(
+            Hive::Software,
+            &class,
+            "FriendlyTypeName",
+            r"@%ProgramFiles%\Windows Photo Viewer\PhotoViewer.dll,-3056",
+        )?;
+        hives.set_expand_sz(
+            Hive::Software,
+            &format!(r"{class}\DefaultIcon"),
+            "",
+            &format!(r"%SystemRoot%\System32\{icon}"),
+        )?;
+        hives.set_expand_sz(Hive::Software, &format!(r"{class}\shell\open\command"), "", &open)?;
+        hives.set_sz(
+            Hive::Software,
+            &format!(r"{class}\shell\open\DropTarget"),
+            "Clsid",
+            "{FFE2A43C-56B9-4bf5-9A79-CC6D4285608A}",
+        )?;
+        for ext in exts {
+            hives.set_sz(Hive::Software, caps, ext, &prog)?;
+            hives.set_sz(Hive::Software, &format!(r"Classes\{ext}\OpenWithProgids"), &prog, "")?;
+        }
+    }
+    Ok(())
 }
 
 /// Uzun islem baslamadan eksikleri bildirir.

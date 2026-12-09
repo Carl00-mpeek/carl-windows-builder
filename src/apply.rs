@@ -27,7 +27,7 @@ fn contains(list: &Option<Vec<String>>, name: &str) -> bool {
 
 /// Windows 11 bazi uygulamalari (Copilot, Microsoft Start) provisioned listesinde
 /// degil, burada kurulum dosyasi olarak tutar.
-const INBOX_APPS: &str = "Windows/InboxApps";
+const INBOX_APPS: &str = r"Windows\InboxApps";
 
 const APPX_STORE: &str = r"Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore";
 
@@ -49,6 +49,40 @@ fn inbox_files(mnt: &Path, prefix: &str) -> Vec<String> {
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| n.to_ascii_lowercase().starts_with(prefix))
         .collect()
+}
+
+/// Imaj icindeki yol. Imajin disina (bu bilgisayarin diskine) cikan yolu reddeder.
+fn inside(mnt: &Path, rel: &str) -> Result<PathBuf> {
+    let rel = Path::new(rel);
+    let normal = |c| matches!(c, std::path::Component::Normal(_));
+    if rel.as_os_str().is_empty() || !rel.components().all(normal) {
+        return Err(anyhow!(tr!(
+            "Yol imajin icinde degil: {}",
+            "The path is not inside the image: {}",
+            rel.display()
+        )));
+    }
+    Ok(mnt.join(rel))
+}
+
+/// TrustedInstaller'a ait dosya ya da klasoru sahipligini alip siler.
+fn force_delete(path: &Path) -> std::io::Result<()> {
+    // takeown, icinde "/" olan yolu bulamaz; dosya da silinemez.
+    let path = PathBuf::from(path.to_string_lossy().replace('/', r"\"));
+    let name = path.to_string_lossy();
+    let mut own = vec!["/f", &name, "/a"];
+    let mut grant = vec![&*name, "/grant", "*S-1-5-32-544:F", "/c"];
+    if path.is_dir() {
+        own.push("/r");
+        grant.push("/t");
+    }
+    let _ = util::capture("takeown", &own);
+    let _ = util::capture("icacls", &grant);
+    if path.is_dir() {
+        std::fs::remove_dir_all(&path)
+    } else {
+        std::fs::remove_file(&path)
+    }
 }
 
 impl<'a> Applier<'a> {
@@ -321,7 +355,7 @@ impl<'a> Applier<'a> {
         }
         let mut done = vec![d];
         for file in inbox {
-            done.push(self.file_delete(&format!("{INBOX_APPS}/{file}"))?);
+            done.push(self.file_delete(&format!("{INBOX_APPS}\\{file}"))?);
         }
         Ok(done.join("; "))
     }
@@ -355,7 +389,7 @@ impl<'a> Applier<'a> {
             .join("Windows")
             .join("System32")
             .join("Tasks")
-            .join(rel.replace('\\', "/"));
+            .join(rel);
         if xml.exists() {
             let _ = std::fs::remove_file(&xml);
         }
@@ -364,7 +398,7 @@ impl<'a> Applier<'a> {
 
     /// Imaj icindeki bir dosya ya da klasoru siler (takeown/icacls ile). GERI ALINAMAZ.
     fn file_delete(&mut self, rel_path: &str) -> Result<String> {
-        let full = self.mnt.join(rel_path.replace('\\', "/"));
+        let full = inside(&self.mnt, rel_path)?;
         let d = tr!("dosya sil: {rel_path}", "delete file: {rel_path}");
         if self.dry_run {
             return Ok(d);
@@ -372,21 +406,7 @@ impl<'a> Applier<'a> {
         if !full.exists() {
             return Ok(tr!("{d} (yok, atlandi)", "{d} (missing, skipped)"));
         }
-        let full_s = full.to_string_lossy().to_string();
-        let mut own = vec!["/f", &full_s, "/a"];
-        let mut grant = vec![&full_s, "/grant", "*S-1-5-32-544:F", "/c"];
-        if full.is_dir() {
-            own.push("/r");
-            grant.push("/t");
-        }
-        let _ = util::capture("takeown", &own);
-        let _ = util::capture("icacls", &grant);
-        let removed = if full.is_dir() {
-            std::fs::remove_dir_all(&full)
-        } else {
-            std::fs::remove_file(&full)
-        };
-        removed.map_err(|e| {
+        force_delete(&full).map_err(|e| {
             anyhow!(tr!(
                 "Silinemedi ({rel_path}): {e}",
                 "Could not delete ({rel_path}): {e}"
@@ -413,6 +433,58 @@ mod tests {
             family_if_named(full, "Windows.CBSPreview").as_deref(),
             Some("Windows.CBSPreview_cw5n1h2txyewy")
         );
+    }
+
+    #[test]
+    fn paths_stay_inside_the_image() {
+        let mnt = Path::new(r"C:\cwb-work\mnt");
+        assert_eq!(
+            inside(mnt, r"Program Files\Windows Defender").unwrap(),
+            Path::new(r"C:\cwb-work\mnt\Program Files\Windows Defender")
+        );
+        for bad in [
+            "",
+            r"\Windows",
+            "/Windows",
+            r"C:\Windows",
+            "C:Windows",
+            r"a\..\..\b",
+        ] {
+            assert!(inside(mnt, bad).is_err(), "{bad}");
+        }
+    }
+
+    /// Yonetici ister. CWB_TEST_MNT: atilacak, mount edilmis bir imaj.
+    #[test]
+    #[ignore]
+    fn protected_files_can_be_deleted() {
+        let mnt = PathBuf::from(std::env::var("CWB_TEST_MNT").unwrap());
+        let catalogs = [
+            crate::catalog::BUILTIN_APPS,
+            crate::catalog::BUILTIN_TELEMETRY,
+        ];
+        let mut failed = Vec::new();
+        for line in catalogs.iter().flat_map(|c| c.lines()) {
+            let Some(rel) = line.trim().strip_prefix("\"path\": \"") else {
+                continue;
+            };
+            let rel = rel.trim_end_matches(['"', ',']).replace(r"\\", r"\");
+            // "\" ile baslayanlar dosya degil, zamanlanmis gorev.
+            let Ok(full) = inside(&mnt, &rel) else {
+                continue;
+            };
+            if !full.exists() {
+                println!("yok: {rel}");
+                continue;
+            }
+            // "/" ile verilen yol da calismali.
+            let slashed = PathBuf::from(full.to_string_lossy().replace('\\', "/"));
+            match force_delete(&slashed) {
+                Ok(()) if !full.exists() => println!("silindi: {rel}"),
+                other => failed.push(format!("{rel}: {other:?}")),
+            }
+        }
+        assert!(failed.is_empty(), "{failed:#?}");
     }
 
     #[test]

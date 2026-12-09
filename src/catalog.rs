@@ -327,9 +327,10 @@ mod tests {
             p.select.clone()
         };
         let all = |cat: &Catalog| cat.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
-        // Yuz ve parmak izi kurulumu dizustu bilgisayarlar icin kalir.
+        // Yuz ve parmak izi kurulumu dizustu bilgisayarlar icin kalir; klasik Not
+        // Defteri de metin dosyalari acilabilsin diye.
         let mut wanted = all(&apps);
-        wanted.retain(|i| i != "sysapp.hello");
+        wanted.retain(|i| i != "sysapp.hello" && i != "cap.notepad");
         for id in ["carlui-recommend", "carlui-performance"] {
             assert_eq!(select(&apps, id), wanted);
         }

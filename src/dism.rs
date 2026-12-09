@@ -19,6 +19,10 @@ use std::path::{Path, PathBuf};
 
 /// ADK "Deployment Tools" icindeki bir dosya; ADK baska klasore kurulmus olabilir.
 pub fn adk_tool(file: &str) -> Option<PathBuf> {
+    // ADK kurulu bilgisayarda ADK'siz yolu denemek icin.
+    if std::env::var_os("CWB_NO_ADK").is_some() {
+        return None;
+    }
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     let root = ROOT.get_or_init(|| {
         util::powershell(

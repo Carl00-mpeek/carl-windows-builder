@@ -59,10 +59,10 @@ left out, also in catalogs you add to the `catalogs/` folder yourself.
 - Windows 10/11 x64 and administrator rights
 - 30-40 GB of free space, not in a synced folder such as OneDrive
 - A Windows 10 or 11 ISO
-- Recommended: "Deployment Tools" from the
+- Optional: "Deployment Tools" from the
   [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install).
   Install them on this PC, downloading the setup files alone is not enough.
-  Without them the new ISO boots on UEFI only
+  Their newer DISM can update Windows 11 24H2 and later
 
 Nothing else has to be installed. [THIRD-PARTY.md](THIRD-PARTY.md) lists what you may
 download separately, where it comes from and its license, and the libraries in `cwb.exe`.

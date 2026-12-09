@@ -136,12 +136,26 @@ impl OfflineHives {
 
     /// String (REG_SZ) degeri yazar.
     pub fn set_sz(&mut self, hive: Hive, subkey: &str, name: &str, value: &str) -> Result<()> {
+        self.add(hive, subkey, name, "REG_SZ", value)
+    }
+
+    /// Ortam degiskeni acilan metin (REG_EXPAND_SZ) degeri yazar.
+    pub fn set_expand_sz(&mut self, hive: Hive, subkey: &str, name: &str, value: &str) -> Result<()> {
+        self.add(hive, subkey, name, "REG_EXPAND_SZ", value)
+    }
+
+    /// Bos ad anahtarin varsayilan degeridir.
+    fn add(&mut self, hive: Hive, subkey: &str, name: &str, kind: &str, value: &str) -> Result<()> {
         self.load(hive)?;
         let key = self.full_key(hive, subkey);
-        util::run(
-            "reg",
-            &["add", &key, "/v", name, "/t", "REG_SZ", "/d", value, "/f"],
-        )?;
+        let mut args = vec!["add", &key];
+        if name.is_empty() {
+            args.push("/ve");
+        } else {
+            args.extend(["/v", name]);
+        }
+        args.extend(["/t", kind, "/d", value, "/f"]);
+        util::run("reg", &args)?;
         Ok(())
     }
 
