@@ -26,6 +26,7 @@ mod registry;
 mod selfupdate;
 mod tools;
 mod updates;
+mod usb;
 mod util;
 mod winver;
 
@@ -116,6 +117,37 @@ enum Cmd {
         #[arg(long)]
         accept_licenses: bool,
     },
+    /// List USB drives a Windows ISO can be written to
+    UsbList {
+        /// USB sabit diskleri de goster.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Write a Windows ISO to a USB drive (ERASES the drive)
+    UsbWrite {
+        /// Disk numarasi (usb-list).
+        #[arg(long)]
+        disk: u32,
+        /// Diskin bayt olarak boyutu (usb-list); bellek degistirildiyse durur.
+        #[arg(long)]
+        size: u64,
+        #[arg(long)]
+        iso: PathBuf,
+        /// GPT (yalnizca UEFI); yoksa MBR (BIOS + UEFI).
+        #[arg(long)]
+        gpt: bool,
+        /// NTFS; yoksa FAT32.
+        #[arg(long)]
+        ntfs: bool,
+        #[arg(long, default_value = "CARL_WIN")]
+        label: String,
+        /// Hizli degil tam bicimlendir.
+        #[arg(long)]
+        full_format: bool,
+        /// Diskteki her seyin silinecegini onayla.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Kesinti sonrasi yarim kalan mount noktalarini temizle.
     Cleanup {
         /// Yarida kalan islemin calisma klasoru.
@@ -184,6 +216,37 @@ fn execute(cmd: Cmd) -> Result<()> {
                 )));
             }
             run_build(&config, dry_run)
+        }
+        Cmd::UsbList { all } => {
+            for d in usb::list(all)? {
+                println!("{:>3}  {}", d.number, d.label());
+            }
+            Ok(())
+        }
+        Cmd::UsbWrite {
+            disk,
+            size,
+            iso,
+            gpt,
+            ntfs,
+            label,
+            full_format,
+            yes,
+        } => {
+            require_admin()?;
+            if !yes {
+                return Err(anyhow!(tr!(
+                    "Diskteki her sey silinecek. Onayliyorsaniz komuta --yes ekleyin.",
+                    "Everything on the disk will be erased. If you agree, add --yes to the command."
+                )));
+            }
+            let opt = usb::Options {
+                gpt,
+                ntfs,
+                label,
+                full_format,
+            };
+            usb::write(disk, size, &iso, &opt)
         }
         Cmd::Cleanup { work_dir } => {
             require_admin()?;

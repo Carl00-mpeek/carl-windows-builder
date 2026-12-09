@@ -13,6 +13,7 @@ use crate::locales;
 use crate::look::{self, icon};
 use crate::selfupdate;
 use crate::tr;
+use crate::usb;
 use crate::util;
 use anyhow::{anyhow, Context as _, Result};
 use eframe::egui::{self, RichText};
@@ -103,6 +104,7 @@ enum Tab {
     System,
     Setup,
     Build,
+    Usb,
 }
 
 /// Arka plandaki alt surecten gelen olaylar.
@@ -115,6 +117,9 @@ enum Event {
     NewVersion(selfupdate::Release),
     /// Guncelleme indirilip kuruldu (`Ok`: program kapanmali).
     SelfUpdated(Result<(), String>),
+    /// Takili USB bellekler.
+    /// (tum diskler mi, sonuc)
+    Disks(bool, Result<Vec<usb::Disk>, String>),
 }
 
 /// cwb'nin kendi guncellemesinin durumu.
@@ -133,6 +138,8 @@ enum Job {
     ReadingIso,
     FindingUpdates,
     Building,
+    /// ISO USB bellege yaziliyor.
+    WritingUsb,
 }
 
 /// Arayuzde duzenlenen ayarlar (metin kutulari String ister).
@@ -372,6 +379,26 @@ impl Form {
 enum Pending {
     Build,
     Update(Offer),
+    /// Bu bellek silinip ISO yazilacak.
+    Usb(usb::Disk),
+}
+
+/// "USB'ye yaz" sayfasinin durumu.
+#[derive(Default)]
+struct UsbForm {
+    iso: String,
+    /// Takili bellekler; `None`: henuz okunmadi.
+    disks: Option<Result<Vec<usb::Disk>, String>>,
+    loading: bool,
+    /// Secili diskin numarasi.
+    pick: Option<u32>,
+    opt: usb::Options,
+    /// USB sabit diskleri de listele.
+    all: bool,
+    /// Ayarlar acik.
+    settings: bool,
+    /// Gunlukteki satirlar USB yazimina ait.
+    owns_log: bool,
 }
 
 struct App {
@@ -402,6 +429,7 @@ struct App {
     /// Onay penceresindeki lisans kutusu; pencere her acildiginda bos baslar.
     accepted: bool,
     self_update: SelfUpdate,
+    usb: UsbForm,
     tx: Sender<Event>,
     rx: Receiver<Event>,
 }
@@ -430,6 +458,7 @@ impl App {
             confirm: None,
             accepted: false,
             self_update: SelfUpdate::None,
+            usb: UsbForm::default(),
             tx,
             rx,
         })
@@ -624,8 +653,33 @@ impl App {
                     }
                     self.log.push(line);
                 }
+                Event::Disks(all, result) => {
+                    self.usb.loading = false;
+                    if all != self.usb.all {
+                        // Liste yuklenirken "tum diskler" degisti; eskisini atla.
+                        self.load_disks(ctx);
+                        continue;
+                    }
+                    if let Ok(list) = &result {
+                        let still = |n: u32| list.iter().any(|d| d.number == n);
+                        self.usb.pick = self.usb.pick.filter(|n| still(*n));
+                        if list.len() == 1 && self.usb.pick.is_none() {
+                            self.usb.pick = Some(list[0].number);
+                        }
+                    }
+                    self.usb.disks = Some(result);
+                }
                 Event::Finished(ok) => {
-                    self.job = Job::Idle;
+                    let was = std::mem::replace(&mut self.job, Job::Idle);
+                    if was == Job::WritingUsb {
+                        // Surucu harfi ve etiketi degisti.
+                        self.load_disks(ctx);
+                    } else if ok && self.updating.is_none() {
+                        let out = self.form.out_iso.trim();
+                        if Path::new(out).is_file() {
+                            self.usb.iso = out.to_string();
+                        }
+                    }
                     if let Some((offer, iso)) = self.updating.take().filter(|_| ok) {
                         self.form.iso_in = iso.display().to_string();
                         // Guncellenen ISO'da tek surum var.
@@ -710,8 +764,52 @@ impl App {
         self.run_config(ctx, &self.form.to_config(), dry_run);
     }
 
+    fn load_disks(&mut self, ctx: &egui::Context) {
+        if self.usb.loading {
+            return;
+        }
+        self.usb.loading = true;
+        let all = self.usb.all;
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = usb::list(all).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(Event::Disks(all, result));
+            ctx.request_repaint();
+        });
+    }
+
+    fn start_usb(&mut self, ctx: &egui::Context, disk: usb::Disk) {
+        self.log.clear();
+        self.status = None;
+        self.usb.owns_log = true;
+        let opt = &self.usb.opt;
+        let result = self_command().and_then(|mut cmd| {
+            cmd.arg("usb-write")
+                .args(["--disk", &disk.number.to_string()])
+                .args(["--size", &disk.size.to_string()])
+                .arg("--iso")
+                .arg(self.usb.iso.trim())
+                .args(["--label", &opt.clean_label(), "--yes"]);
+            for (on, flag) in [
+                (opt.gpt, "--gpt"),
+                (opt.ntfs, "--ntfs"),
+                (opt.full_format, "--full-format"),
+            ] {
+                if on {
+                    cmd.arg(flag);
+                }
+            }
+            self.watch(ctx, cmd, None)
+        });
+        match result {
+            Ok(()) => self.job = Job::WritingUsb,
+            Err(e) => self.status = Some((false, format!("{e:#}"))),
+        }
+    }
+
     fn run_config(&mut self, ctx: &egui::Context, cfg: &BuildConfig, dry_run: bool) {
         self.log.clear();
+        self.usb.owns_log = false;
         self.show_log = true;
         self.status = None;
         match self.spawn_build(ctx, cfg, dry_run) {
@@ -733,12 +831,24 @@ impl App {
         } else {
             "--accept-licenses"
         });
+        // Dosyada yerel hesap parolasi olabilir; geride birakma.
+        self.watch(ctx, cmd, Some(cfg_path))
+    }
+
+    /// Alt sureci baslatir, ciktisini gunluge aktarir, bitince `Finished` gonderir.
+    /// `cleanup`: is bitince (ya da baslayamazsa) silinecek dosya.
+    fn watch(&self, ctx: &egui::Context, mut cmd: Command, cleanup: Option<PathBuf>) -> Result<()> {
         let spawned = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+        let remove = move || {
+            if let Some(p) = &cleanup {
+                let _ = std::fs::remove_file(p);
+            }
+        };
         let mut child = match spawned {
             Ok(c) => c,
             Err(e) => {
-                let _ = std::fs::remove_file(&cfg_path);
-                return Err(e).context(t("Derleme başlatılamadı", "Could not start the build"));
+                remove();
+                return Err(e).context(t("İşlem başlatılamadı", "Could not start the process"));
             }
         };
         let out = child.stdout.take().map(|s| self.forward(s, ctx));
@@ -749,8 +859,7 @@ impl App {
             for reader in [out, err].into_iter().flatten() {
                 let _ = reader.join();
             }
-            // Dosyada yerel hesap parolasi olabilir; geride birakma.
-            let _ = std::fs::remove_file(&cfg_path);
+            remove();
             let _ = tx.send(Event::Finished(ok));
             ctx.request_repaint();
         });
@@ -873,8 +982,8 @@ impl App {
             icon::SHIELD,
             look::ORANGE,
             t(
-                "ISO okumak ve oluşturmak için yönetici izni gerekir.",
-                "Reading and building an ISO requires administrator rights.",
+                "ISO okumak, oluşturmak ve USB'ye yazmak için yönetici izni gerekir.",
+                "Reading, building and writing an ISO to USB requires administrator rights.",
             ),
             |ui| {
                 clicked = ui
@@ -1202,6 +1311,22 @@ After choosing one, you can change anything on this page and on the System and S
         }
     }
 
+    /// Secili (yoksa ilk) surumun adindan Windows 11 mi; ISO okunmadiysa `None`.
+    fn target_win11(&self) -> Option<bool> {
+        let e = self
+            .form
+            .edition(&self.editions)
+            .or(self.editions.first())?;
+        let name = e.name.as_deref().unwrap_or_default();
+        if name.contains("Windows 11") {
+            Some(true)
+        } else if name.contains("Windows 10") {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     fn apps_tab(&mut self, ui: &mut egui::Ui) {
         look::title(
             ui,
@@ -1228,8 +1353,23 @@ After choosing one, you can change anything on this page and on the System and S
         if let Some(i) = list_bar(ui, &names, now, &mut self.search) {
             self.form.removed = sets[i].clone();
         }
+        let os = self.target_win11();
+        count_line(
+            ui,
+            &self.apps,
+            os,
+            &self.form.removed,
+            t("kaldırılacak", "to be removed"),
+        );
         blocked_notice(ui, &self.apps);
-        item_list(ui, &self.apps, &self.search, &mut self.form.removed, None);
+        item_list(
+            ui,
+            &self.apps,
+            os,
+            &self.search,
+            &mut self.form.removed,
+            None,
+        );
     }
 
     fn system_tab(&mut self, ui: &mut egui::Ui) {
@@ -1265,11 +1405,20 @@ After choosing one, you can change anything on this page and on the System and S
             self.form.purge.clear();
         }
         self.faceit_notice(ui);
+        let os = self.target_win11();
+        count_line(
+            ui,
+            &self.privacy,
+            os,
+            &self.form.privacy,
+            t("kapatılacak", "to be turned off"),
+        );
         blocked_notice(ui, &self.privacy);
         let f = &mut self.form;
         item_list(
             ui,
             &self.privacy,
+            os,
             &self.search,
             &mut f.privacy,
             Some(&mut f.purge),
@@ -1619,23 +1768,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 ui.allocate_space(ui.available_size());
                 return;
             }
-            egui::ScrollArea::both()
-                .auto_shrink(false)
-                .stick_to_bottom(true)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    for line in &self.log {
-                        let color = if line.starts_with("[!]") {
-                            look::ORANGE
-                        } else if line.starts_with("[+]") {
-                            look::GREEN
-                        } else {
-                            look::white(0.8)
-                        };
-                        let text = RichText::new(line).monospace().color(color);
-                        ui.add(egui::Label::new(text).selectable(true).extend());
-                    }
-                });
+            log_lines(ui, &self.log);
         });
     }
 
@@ -1741,6 +1874,317 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
         }
     }
 
+    fn usb_tab(&mut self, ui: &mut egui::Ui) {
+        look::title(
+            ui,
+            t("USB'ye yaz", "Write to USB"),
+            t(
+                "Hazır ISO'yu kurulum belleğine yazar. Başka bir programa gerek yok.",
+                "Writes a finished ISO to a setup USB drive. No other program is needed.",
+            ),
+        );
+        if self.usb.disks.is_none() {
+            self.load_disks(ui.ctx());
+        }
+        if self.usb.iso.trim().is_empty() {
+            let out = self.form.out_iso.trim();
+            if Path::new(out).is_file() {
+                self.usb.iso = out.to_string();
+            }
+        }
+        self.admin_notice(ui);
+        let idle = self.job == Job::Idle;
+        ui.add_enabled_ui(idle, |ui| {
+            look::section(ui, "ISO");
+            look::card(ui, |ui| {
+                path_row(
+                    ui,
+                    &mut self.usb.iso,
+                    t("Örnek: D:\\CarlWindows.iso", "Example: D:\\CarlWindows.iso"),
+                    || {
+                        rfd::FileDialog::new()
+                            .add_filter("ISO", &["iso"])
+                            .pick_file()
+                    },
+                );
+            });
+            self.usb_drives(ui);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let open = self.usb.settings;
+                let name = if open {
+                    t("Ayarları gizle", "Hide settings")
+                } else {
+                    t("Ayarlar", "Settings")
+                };
+                if ui.add(look::button(icon::GEAR, name)).clicked() {
+                    self.usb.settings = !open;
+                }
+                let mut text = usb_summary(&self.usb.opt);
+                if self.usb.opt == usb::Options::default() {
+                    text = tr!("Önerilen: {text}", "Recommended: {text}");
+                }
+                look::dim(ui, &text);
+            });
+            if self.usb.settings {
+                self.usb_settings(ui);
+            }
+        });
+
+        let disk = self.picked_disk();
+        let iso_ok = Path::new(self.usb.iso.trim()).is_file();
+        let missing = if !iso_ok {
+            Some(t("Yazılacak ISO'yu seçin.", "Choose the ISO to write."))
+        } else if disk.is_none() {
+            Some(t("Bir USB bellek seçin.", "Choose a USB drive."))
+        } else {
+            None
+        };
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            let ready = self.elevated && idle && missing.is_none();
+            let write = look::primary(icon::USB, t("USB'ye yaz", "Write to USB"));
+            if ui.add_enabled(ready, write).clicked() {
+                if let Some(d) = disk {
+                    self.ask(Pending::Usb(d));
+                }
+            }
+            if self.job == Job::WritingUsb {
+                ui.spinner();
+                ui.label(t(
+                    "Yazılıyor. Belleği çıkarmayın, pencereyi kapatmayın.",
+                    "Writing. Do not remove the drive or close the window.",
+                ));
+            } else if let Some(m) = missing.filter(|_| idle) {
+                look::dim(ui, m);
+            }
+        });
+        if self.usb.owns_log && !self.log.is_empty() {
+            ui.add_space(8.0);
+            look::card(ui, |ui| {
+                let size = egui::vec2(ui.available_width(), 240.0);
+                ui.allocate_ui(size, |ui| log_lines(ui, &self.log));
+            });
+        }
+    }
+
+    fn picked_disk(&self) -> Option<usb::Disk> {
+        let Some(Ok(list)) = &self.usb.disks else {
+            return None;
+        };
+        list.iter()
+            .find(|d| Some(d.number) == self.usb.pick)
+            .cloned()
+    }
+
+    /// Takili belleklerin secim listesi.
+    fn usb_drives(&mut self, ui: &mut egui::Ui) {
+        look::section_info(
+            ui,
+            t("USB bellek", "USB drive"),
+            t(
+                "Yalnızca USB'ye takılı bellekler listelenir. Windows'un kurulu olduğu disk hiçbir zaman listede olmaz.",
+                "Only drives plugged into USB are listed. The disk Windows is installed on is never listed.",
+            ),
+        );
+        match &self.usb.disks {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    look::dim(ui, t("Bellekler aranıyor…", "Looking for drives…"));
+                });
+            }
+            Some(Err(e)) => {
+                look::notice(ui, icon::WARNING, look::RED, e, |_| {});
+            }
+            Some(Ok(list)) if list.is_empty() => {
+                look::dim(
+                    ui,
+                    t(
+                        "Takılı USB bellek yok. Belleği takıp Yenile'ye basın.",
+                        "No USB drive is plugged in. Plug one in and press Refresh.",
+                    ),
+                );
+            }
+            Some(Ok(list)) => {
+                let list = list.clone();
+                let tiles: Vec<_> = list
+                    .iter()
+                    .map(|d| look::Tile {
+                        name: d.label(),
+                        info: String::new(),
+                        tag: if d.removable {
+                            String::new()
+                        } else {
+                            t("USB sabit disk", "USB hard disk").into()
+                        },
+                        on: self.usb.pick == Some(d.number),
+                        enabled: true,
+                        radio: true,
+                    })
+                    .collect();
+                if let Some(i) = look::tiles(ui, &tiles) {
+                    self.usb.pick = Some(list[i].number);
+                }
+            }
+        }
+        ui.add_space(4.0);
+        let refresh = look::button(icon::REFRESH, t("Yenile", "Refresh"));
+        if ui.add_enabled(!self.usb.loading, refresh).clicked() {
+            self.usb.disks = None;
+            self.load_disks(ui.ctx());
+        }
+    }
+
+    /// Rufus'taki gibi bicimlendirme secenekleri.
+    fn usb_settings(&mut self, ui: &mut egui::Ui) {
+        let opt = &mut self.usb.opt;
+        look::section(ui, t("Biçimlendirme", "Format"));
+        let scheme = look::Tile::switch(
+            t("Bölüm şeması", "Partition scheme"),
+            t(
+                "MBR: eski (BIOS) ve yeni (UEFI) bilgisayarlarda açılır. GPT: yalnızca UEFI bilgisayarlarda açılır. Emin değilseniz MBR seçin.",
+                "MBR starts on both older (BIOS) and newer (UEFI) computers. GPT starts only on UEFI computers. If you are not sure, choose MBR.",
+            ),
+            true,
+        );
+        if let Some(i) = look::choice(ui, &scheme, &["MBR", "GPT"], usize::from(opt.gpt)) {
+            opt.gpt = i == 1;
+            // UEFI NTFS bellekten acilamaz.
+            if opt.gpt {
+                opt.ntfs = false;
+            }
+        }
+        let fs = look::Tile::switch(
+            t("Dosya sistemi", "File system"),
+            t(
+                "FAT32 her bilgisayarda açılır. 4 GB'tan büyük install.wim parçalara bölünür, Windows kurulumu bunu kendisi tanır. \
+                 NTFS'te dosya bölünmez ama UEFI bilgisayarların çoğu NTFS bellekten açılamaz; yalnızca eski (BIOS) bilgisayarlar için seçin.",
+                "FAT32 starts on every computer. An install.wim larger than 4 GB is split into parts, and Windows setup handles that by itself. \
+                 NTFS does not split files, but most UEFI computers cannot start from an NTFS drive; choose it only for older (BIOS) computers.",
+            ),
+            true,
+        );
+        if let Some(i) = look::choice(ui, &fs, &["FAT32", "NTFS"], usize::from(opt.ntfs)) {
+            opt.ntfs = i == 1;
+            if opt.ntfs {
+                opt.gpt = false;
+            }
+        }
+        ui.add_space(4.0);
+        field(
+            ui,
+            t("Birim etiketi", "Volume label"),
+            "CARL_WIN",
+            &mut opt.label,
+            false,
+        );
+        let clean = opt.clean_label();
+        if clean != opt.label.trim() {
+            look::dim(
+                ui,
+                &tr!(
+                    "Bellekte \"{clean}\" olarak görünür (FAT32: en çok 11 harf, Türkçe harf ve işaret olmadan).",
+                    "Shows up as \"{clean}\" (FAT32: at most 11 letters, no special characters)."
+                ),
+            );
+        }
+        ui.add_space(4.0);
+        let mut quick = !opt.full_format;
+        look::switch(
+            ui,
+            &mut quick,
+            t("Hızlı biçimlendirme", "Quick format"),
+            t(
+                "Kapatırsanız bellek baştan sona yazılır ve bozuk alanlar aranır. Belleğin boyutuna göre çok uzun sürer.",
+                "If you turn it off, the whole drive is written and checked for bad areas. Depending on its size this takes a long time.",
+            ),
+        );
+        opt.full_format = !quick;
+        let before = self.usb.all;
+        look::switch(
+            ui,
+            &mut self.usb.all,
+            t("USB sabit diskleri de listele", "Also list USB hard disks"),
+            t(
+                "Harici USB diskler de listeye girer. Seçtiğiniz diskteki her şey silinir; doğru diski seçtiğinizden emin olun.",
+                "External USB disks are listed too. Everything on the disk you choose is erased, so make sure it is the right one.",
+            ),
+        );
+        if self.usb.all != before {
+            self.usb.disks = None;
+            self.usb.loading = false;
+            self.load_disks(ui.ctx());
+        }
+        if self.usb.opt != usb::Options::default() || self.usb.all {
+            ui.add_space(4.0);
+            if ui
+                .add(look::button(
+                    icon::REFRESH,
+                    t("Önerilen ayarlara dön", "Back to recommended settings"),
+                ))
+                .clicked()
+            {
+                self.usb.opt = usb::Options::default();
+                if self.usb.all {
+                    self.usb.all = false;
+                    self.usb.disks = None;
+                    self.usb.loading = false;
+                    self.load_disks(ui.ctx());
+                }
+            }
+        }
+    }
+
+    fn usb_confirm(&mut self, ctx: &egui::Context, disk: usb::Disk) {
+        let (mut start, mut cancel) = (false, false);
+        let modal = egui::Modal::new("usb-confirm".into()).show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.label(
+                RichText::new(t("Bellek silinsin mi?", "Erase the drive?")).font(look::bold(18.0)),
+            );
+            ui.colored_label(
+                look::RED,
+                tr!(
+                    "{} içindeki her şey kalıcı olarak silinecek.",
+                    "Everything on {} will be permanently erased.",
+                    disk.label()
+                ),
+            );
+            ui.label(tr!(
+                "Yazılacak ISO: {}",
+                "ISO to write: {}",
+                self.usb.iso.trim()
+            ));
+            look::dim(ui, &usb_summary(&self.usb.opt));
+            ui.add_space(6.0);
+            ui.checkbox(
+                &mut self.accepted,
+                t(
+                    "Bu bellekteki her şeyin silineceğini anladım.",
+                    "I understand that everything on this drive will be erased.",
+                ),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                start = ui
+                    .add_enabled(
+                        self.accepted,
+                        look::primary(icon::USB, t("Sil ve yaz", "Erase and write")),
+                    )
+                    .clicked();
+                let button =
+                    egui::Button::new(t("Vazgeç", "Cancel")).min_size([100.0, 36.0].into());
+                cancel = ui.add(button).clicked();
+            });
+        });
+        if start {
+            self.start_usb(ctx, disk);
+        } else if !cancel && !modal.should_close() {
+            self.confirm = Some(Pending::Usb(disk));
+        }
+    }
+
     fn ask(&mut self, what: Pending) {
         self.accepted = false;
         self.confirm = Some(what);
@@ -1756,6 +2200,10 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 updated_iso_path(Path::new(self.form.iso_in.trim()), &o.kb),
                 false,
             ),
+            Pending::Usb(disk) => {
+                let disk = disk.clone();
+                return self.usb_confirm(ctx, disk);
+            }
         };
         let mut software = vec![t("Windows (Microsoft)", "Windows (Microsoft)")];
         if !build || !self.form.updates_dir.trim().is_empty() {
@@ -1849,6 +2297,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
             match pending {
                 Pending::Build => self.start_build(ctx, false),
                 Pending::Update(offer) => self.start_update(ctx, offer),
+                Pending::Usb(disk) => self.start_usb(ctx, disk),
             }
         } else if !cancel && !modal.should_close() {
             self.confirm = Some(pending);
@@ -1858,6 +2307,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         sidebar_head(ui, "Carl Windows Builder");
         let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
+        let os = self.target_win11();
         for (tab, g, name, badge) in [
             (
                 Tab::Source,
@@ -1869,16 +2319,22 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 Tab::Apps,
                 icon::APPS,
                 t("Uygulamalar", "Apps"),
-                count(self.form.removed.len()),
+                count(shown(&self.apps, os)),
             ),
             (
                 Tab::System,
                 icon::LOCK,
                 t("Sistem", "System"),
-                count(self.form.privacy.len()),
+                count(shown(&self.privacy, os)),
             ),
             (Tab::Setup, icon::GEAR, t("Kurulum", "Setup"), String::new()),
             (Tab::Build, icon::PLAY, t("Oluştur", "Build"), String::new()),
+            (
+                Tab::Usb,
+                icon::USB,
+                t("USB'ye yaz", "Write to USB"),
+                String::new(),
+            ),
         ] {
             if look::nav(ui, g, name, &badge, self.tab == tab) {
                 self.tab = tab;
@@ -2001,7 +2457,9 @@ impl eframe::App for App {
         self.poll(ctx);
 
         // Derleme surerken kapanirsa imaj yarim mount kalir.
-        if self.job == Job::Building && ctx.input(|i| i.viewport().close_requested()) {
+        if matches!(self.job, Job::Building | Job::WritingUsb)
+            && ctx.input(|i| i.viewport().close_requested())
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.status = Some((
                 false,
@@ -2023,6 +2481,18 @@ impl eframe::App for App {
                 if self.tab == Tab::Build {
                     ui.set_max_width(look::WIDTH_MAX);
                     self.build_tab(ui);
+                    return;
+                }
+                if self.tab == Tab::Usb {
+                    egui::ScrollArea::vertical()
+                        .id_salt("usb")
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            let width = (ui.available_width() - 10.0).min(look::WIDTH_MAX);
+                            ui.set_max_width(width);
+                            self.usb_tab(ui);
+                            ui.add_space(12.0);
+                        });
                     return;
                 }
                 egui::ScrollArea::vertical()
@@ -2083,6 +2553,43 @@ fn selectable(cat: &Catalog) -> BTreeSet<String> {
         .filter(|i| i.risk != Risk::Never)
         .map(|i| i.id.clone())
         .collect()
+}
+
+/// Oge hedef Windows'a uyuyor mu; hedef bilinmiyorsa hepsi uyar.
+fn fits(item: &Item, os: Option<bool>) -> bool {
+    match os {
+        Some(true) => item.applies_to.win11,
+        Some(false) => item.applies_to.win10,
+        None => true,
+    }
+}
+
+/// Sayfada gorunen oge sayisi.
+fn shown(cat: &Catalog, os: Option<bool>) -> usize {
+    cat.items.iter().filter(|i| fits(i, os)).count()
+}
+
+/// "74 oge · 26 kaldirilacak" satiri.
+fn count_line(
+    ui: &mut egui::Ui,
+    cat: &Catalog,
+    os: Option<bool>,
+    off: &BTreeSet<String>,
+    what: &str,
+) {
+    let n = shown(cat, os);
+    let picked = cat
+        .items
+        .iter()
+        .filter(|i| fits(i, os) && off.contains(&i.id))
+        .count();
+    look::dim(
+        ui,
+        &tr!(
+            "{n} öğe  ·  {picked} {what}",
+            "{n} items  ·  {picked} {what}"
+        ),
+    );
 }
 
 fn opt_path(s: &str) -> Option<PathBuf> {
@@ -2207,6 +2714,38 @@ fn path_row(
     .inner
 }
 
+/// "MBR · FAT32 · BIOS + UEFI · CARL_WIN"
+fn usb_summary(opt: &usb::Options) -> String {
+    format!(
+        "{}  ·  {}  ·  {}  ·  {}",
+        if opt.gpt { "GPT" } else { "MBR" },
+        if opt.ntfs { "NTFS" } else { "FAT32" },
+        opt.target(),
+        opt.clean_label()
+    )
+}
+
+/// Alt surecin gunlugu; uyarilar turuncu, basarilar yesil.
+fn log_lines(ui: &mut egui::Ui, log: &[String]) {
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for line in log {
+                let color = if line.starts_with("[!]") {
+                    look::ORANGE
+                } else if line.starts_with("[+]") {
+                    look::GREEN
+                } else {
+                    look::white(0.8)
+                };
+                let text = RichText::new(line).monospace().color(color);
+                ui.add(egui::Label::new(text).selectable(true).extend());
+            }
+        });
+}
+
 /// Solda adi, sagda kutusu olan ayar satiri.
 fn field(ui: &mut egui::Ui, name: &str, hint: &str, value: &mut String, password: bool) {
     ui.horizontal(|ui| {
@@ -2277,6 +2816,7 @@ fn blocked_notice(ui: &mut egui::Ui, cat: &Catalog) {
 fn item_list(
     ui: &mut egui::Ui,
     cat: &Catalog,
+    os: Option<bool>,
     search: &str,
     off: &mut BTreeSet<String>,
     mut purge: Option<&mut BTreeSet<String>>,
@@ -2292,6 +2832,7 @@ fn item_list(
     for category in categories {
         let found = cat.items.iter().filter(|i| {
             i.category == category
+                && fits(i, os)
                 && (i.name.to_lowercase().contains(&needle)
                     || i.category.to_lowercase().contains(&needle))
         });

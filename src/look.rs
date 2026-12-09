@@ -46,6 +46,7 @@ pub mod icon {
     pub const INFO: char = '\u{E946}';
     pub const TEST: char = '\u{E9D9}';
     pub const DOWNLOAD: char = '\u{E896}';
+    pub const USB: char = '\u{E88E}';
     pub const WIN_MINIMIZE: char = '\u{E921}';
     pub const WIN_MAXIMIZE: char = '\u{E922}';
     pub const WIN_RESTORE: char = '\u{E923}';
