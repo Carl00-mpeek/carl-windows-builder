@@ -28,6 +28,14 @@ jobs:
         run: |
           rustup update stable
           rustup default stable
+          rustup component add clippy
+
+      # Testler gecmeden surum cikmasin.
+      - name: Clippy (uyarilar hata)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --all
 
       - name: Surumu belirle
         id: ver

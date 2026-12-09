@@ -469,6 +469,7 @@ impl App {
             _ => return,
         };
         let version = release.version.clone();
+        let notes = release.notes_url();
         let idle = self.job == Job::Idle;
         let (mut update, mut close) = (false, false);
         egui::TopBottomPanel::top("self-update")
@@ -523,6 +524,7 @@ impl App {
                              cwb looks for updates once each time it opens.",
                         ),
                     );
+                    ui.hyperlink_to(t("Neler yeni?", "What's new?"), &notes);
                 });
             });
         if update {

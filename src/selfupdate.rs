@@ -15,6 +15,7 @@ use std::process::{Command, Stdio};
 const LATEST: &str =
     "https://api.github.com/repos/Carl00-mpeek/carl-windows-builder/releases/latest";
 const FILES: &str = "https://github.com/Carl00-mpeek/carl-windows-builder/releases/download/";
+const NOTES: &str = "https://github.com/Carl00-mpeek/carl-windows-builder/releases/tag/v";
 const SETUP: &str = "cwb-setup-x64.exe";
 const PORTABLE_EXE: &str = "cwb-portable-x64.exe";
 const PORTABLE_ZIP: &str = "cwb-portable-x64.zip";
@@ -50,6 +51,13 @@ pub struct Release {
     url: String,
     sha256: String,
     kind: Kind,
+}
+
+impl Release {
+    /// GitHub'daki surum notlari sayfasi.
+    pub fn notes_url(&self) -> String {
+        format!("{NOTES}{}", self.version)
+    }
 }
 
 fn exe() -> Result<PathBuf> {
@@ -90,6 +98,10 @@ fn parse(json: &str, current: &str, kind: Kind) -> Option<Release> {
         return None;
     }
     let version = v["tag_name"].as_str()?.trim_start_matches(['v', 'V']);
+    // Surum, notlar sayfasinin adresine de girer; yalnizca sayi ve nokta kabul edilir.
+    if version.is_empty() || !version.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return None;
+    }
     if !is_newer(version, current) {
         return None;
     }
@@ -329,6 +341,18 @@ mod tests {
         assert_eq!(r.version, "0.5.6");
         assert_eq!(r.sha256, "ABC123");
         assert_eq!(r.url, url);
+        assert_eq!(
+            r.notes_url(),
+            "https://github.com/Carl00-mpeek/carl-windows-builder/releases/tag/v0.5.6"
+        );
+    }
+
+    #[test]
+    fn odd_tag_names_are_ignored() {
+        let url = format!("{FILES}v0.6.0/{SETUP}");
+        for tag in ["v0.6.0?x=1", "v0.6.0/../a", "v", "latest"] {
+            assert!(parse(&json(tag, SETUP, &url), "0.5.5", Kind::Installed).is_none());
+        }
     }
 
     #[test]
