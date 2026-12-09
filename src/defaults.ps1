@@ -146,6 +146,15 @@ if (Test-ProgId 'CarlUI.Photos.Image') {
 }
 foreach ($e in $office.Keys) { if (Test-ProgId $office[$e]) { $carlui[$e] = $office[$e] } }
 foreach ($e in $carlui.Keys) { Set-Default $e $carlui[$e] }
+# Windows 11 asks again for .jpg and .png while Photo Viewer is also listed for them.
+foreach ($e in $carlui.Keys) {
+    $key = "HKLM:\SOFTWARE\Classes\$e\OpenWithProgids"
+    $prog = "PhotoViewer.FileAssoc.$($viewer[$e])"
+    if ($viewer[$e] -and (Get-ItemProperty $key -Name $prog -ErrorAction SilentlyContinue)) {
+        try { Remove-ItemProperty $key -Name $prog -ErrorAction Stop; "$e : Photo Viewer left Open with" }
+        catch { "$e : Photo Viewer kept ($($_.Exception.Message))" }
+    }
+}
 
 # The rest of the image types keep their app, unless it was removed from the image.
 foreach ($e in $viewer.Keys) {

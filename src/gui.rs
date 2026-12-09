@@ -11,6 +11,7 @@ use crate::lang::{self, t, Lang};
 use crate::latest::{Offer, UpdateList};
 use crate::locales;
 use crate::look::{self, icon};
+use crate::selfupdate;
 use crate::tr;
 use crate::util;
 use anyhow::{anyhow, Context as _, Result};
@@ -27,8 +28,10 @@ const MAX_LOG_LINES: usize = 5000;
 /// `handover`: yonetici olarak yeniden acilirken onceki pencerenin secimleri.
 pub fn run(handover: Option<PathBuf>) -> Result<()> {
     util::detach_own_console();
+    selfupdate::clean_up();
     let mut app = App::new()?;
     open_window("Carl Windows Builder", [1040.0, 740.0], move |ctx| {
+        app.check_self_update(ctx);
         if let Some(path) = handover {
             app.take_over(&path, ctx);
         }
@@ -108,6 +111,20 @@ enum Event {
     Updates(Result<UpdateList, String>),
     Log(String),
     Finished(bool),
+    /// GitHub'daki daha yeni cwb surumu.
+    NewVersion(selfupdate::Release),
+    /// Guncelleme indirilip kuruldu (`Ok`: program kapanmali).
+    SelfUpdated(Result<(), String>),
+}
+
+/// cwb'nin kendi guncellemesinin durumu.
+#[derive(PartialEq)]
+enum SelfUpdate {
+    None,
+    Offer(selfupdate::Release),
+    Installing(selfupdate::Release),
+    /// Kullanici bu oturum icin kapatti.
+    Dismissed,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -384,6 +401,7 @@ struct App {
     confirm: Option<Pending>,
     /// Onay penceresindeki lisans kutusu; pencere her acildiginda bos baslar.
     accepted: bool,
+    self_update: SelfUpdate,
     tx: Sender<Event>,
     rx: Receiver<Event>,
 }
@@ -411,9 +429,107 @@ impl App {
             show_log: false,
             confirm: None,
             accepted: false,
+            self_update: SelfUpdate::None,
             tx,
             rx,
         })
+    }
+
+    /// Acilista GitHub'daki son surume bir kez bakar.
+    fn check_self_update(&self, ctx: &egui::Context) {
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            if let Some(release) = selfupdate::check() {
+                let _ = tx.send(Event::NewVersion(release));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    fn start_self_update(&mut self, ctx: &egui::Context) {
+        let SelfUpdate::Offer(release) = std::mem::replace(&mut self.self_update, SelfUpdate::None)
+        else {
+            return;
+        };
+        self.status = None;
+        self.self_update = SelfUpdate::Installing(release.clone());
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = selfupdate::install(&release).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(Event::SelfUpdated(result));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Ustteki "yeni surum var" bildirimi.
+    fn self_update_bar(&mut self, ctx: &egui::Context) {
+        let (release, busy) = match &self.self_update {
+            SelfUpdate::Offer(r) => (r, false),
+            SelfUpdate::Installing(r) => (r, true),
+            _ => return,
+        };
+        let version = release.version.clone();
+        let idle = self.job == Job::Idle;
+        let (mut update, mut close) = (false, false);
+        egui::TopBottomPanel::top("self-update")
+            .show_separator_line(false)
+            .frame(page_frame(8))
+            .show(ctx, |ui| {
+                ui.set_max_width(look::WIDTH_MAX);
+                let text = if busy {
+                    tr!(
+                        "cwb {version} indiriliyor ve kuruluyor…",
+                        "Downloading and installing cwb {version}…"
+                    )
+                } else {
+                    tr!(
+                        "Yeni sürüm hazır: cwb {version}",
+                        "A new version is ready: cwb {version}"
+                    )
+                };
+                look::notice(ui, icon::DOWNLOAD, look::ACCENT, &text, |ui| {
+                    if busy {
+                        ui.spinner();
+                        return;
+                    }
+                    close = ui
+                        .add(look::button(icon::CLOSE, t("Sonra", "Later")))
+                        .clicked();
+                    update = ui
+                        .add_enabled(
+                            idle,
+                            look::button(icon::DOWNLOAD, t("Güncelle", "Update")),
+                        )
+                        .on_disabled_hover_text(t(
+                            "İşlem bitince güncelleyebilirsiniz.",
+                            "You can update when the process finishes.",
+                        ))
+                        .clicked();
+                    look::info(
+                        ui,
+                        t("Güncelleme", "Update"),
+                        t(
+                            "Güncelle'ye basınca yeni sürüm GitHub'dan indirilir ve GitHub'daki SHA-256 özetiyle doğrulanır. \
+                             Kurulu cwb'de kurucu sessizce çalışır, Windows yönetici izni sorar. \
+                             Taşınabilir cwb'de exe ve kataloglar yerinde değişir. \
+                             cwb kapanır ve yeni sürüm kendiliğinden açılır. Seçimleriniz taşınmaz, \
+                             gerekiyorsa önce profili kaydedin. \
+                             cwb güncellemeye her açılışta bir kez bakar.",
+                            "When you press Update, the new version is downloaded from GitHub and checked against the SHA-256 hash on GitHub. \
+                             An installed cwb runs its installer silently, and Windows asks for administrator permission. \
+                             A portable cwb replaces its exe and catalogs in place. \
+                             cwb closes and the new version opens by itself. Your choices are not carried over, \
+                             so save a profile first if you need them. \
+                             cwb looks for updates once each time it opens.",
+                        ),
+                    );
+                });
+            });
+        if update {
+            self.start_self_update(ctx);
+        } else if close {
+            self.self_update = SelfUpdate::Dismissed;
+        }
     }
 
     fn switch_language(&mut self, lang: Lang) {
@@ -443,6 +559,22 @@ impl App {
     fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                Event::NewVersion(release) => {
+                    if self.self_update == SelfUpdate::None {
+                        self.self_update = SelfUpdate::Offer(release);
+                    }
+                }
+                Event::SelfUpdated(Ok(())) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                Event::SelfUpdated(Err(e)) => {
+                    if let SelfUpdate::Installing(r) =
+                        std::mem::replace(&mut self.self_update, SelfUpdate::None)
+                    {
+                        self.self_update = SelfUpdate::Offer(r);
+                    }
+                    self.status = Some((false, e));
+                }
                 Event::Editions(Ok(list)) => {
                     self.job = Job::Idle;
                     let keep = self
@@ -1880,6 +2012,7 @@ impl eframe::App for App {
         }
 
         window_panels(ctx, |ui| self.sidebar(ui));
+        self.self_update_bar(ctx);
         status_bar(ctx, &mut self.status);
 
         egui::CentralPanel::default()

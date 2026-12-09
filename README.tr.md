@@ -8,6 +8,12 @@ Stok bir Windows 10/11 ISO'sundan özelleştirilmiş, önyüklenebilir bir ISO �
 kalıp neyin gideceğini pencereden ya da komut satırından seçersiniz. Rust ile yazılmıştır,
 Windows'la gelen DISM araçlarını kullanır ve orijinal ISO'yu değiştirmez.
 
+> [!WARNING]
+> **Önce sanal makinede deneyin.** Şimdiye kadarki denemeler olumlu: cwb ile yapılan ISO'lar
+> Windows 10 ve Windows 11 sanal makinelerine kuruldu ve çalıştı. Henüz gerçek bir bilgisayara
+> kurulmadı. Yeni bir ISO'yu gerçek bilgisayara kurmadan önce mutlaka bir sanal makinede
+> (örneğin VirtualBox ya da Hyper-V) kurup deneyin.
+
 ![Uygulamalar sayfası: iki hazır seçenek ve her uygulama için bir anahtar](assets/screenshot-tr.png)
 
 ## İndirme
@@ -21,6 +27,11 @@ Son sürüm [Releases sayfasında](https://github.com/Carl00-mpeek/carl-windows-
 | `cwb-portable-x64.zip` | Kataloglar, README'ler ve lisans metinleriyle birlikte taşınabilir sürüm |
 
 Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
+
+**Güncelleme:** cwb her açılışta GitHub'a bir kez bakar. Yeni sürüm varsa üstte bir bildirim
+çıkar. **Güncelle**'ye basınca cwb yeni sürümü indirir, SHA-256 özetini GitHub'dakiyle karşılaştırır,
+kurar ve yeniden açılır. Kurulu sürümde kurucu sessizce çalışır (Windows yönetici izni sorar),
+taşınabilir sürümde dosyalar yerinde değişir.
 
 ## Neler yapar
 

@@ -23,6 +23,7 @@ mod look;
 mod peek;
 mod plan;
 mod registry;
+mod selfupdate;
 mod tools;
 mod updates;
 mod util;

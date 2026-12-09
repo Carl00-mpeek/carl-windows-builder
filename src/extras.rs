@@ -227,7 +227,7 @@ pub fn download_carlui(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn download(url: &str, path: &Path) -> Result<()> {
+pub fn download(url: &str, path: &Path) -> Result<()> {
     let file = path.display().to_string();
     let mut args = latest::CURL_ARGS.to_vec();
     args.extend(["--max-time", "300", "--retry", "3", "-o", &file, url]);
@@ -235,7 +235,7 @@ fn download(url: &str, path: &Path) -> Result<()> {
 }
 
 /// Dosyanin buyuk harfli SHA-256 ozeti.
-fn sha256(path: &Path) -> Result<String> {
+pub fn sha256(path: &Path) -> Result<String> {
     let hash = util::powershell(&format!(
         "$ErrorActionPreference='Stop'; $s=[IO.File]::OpenRead('{}'); try {{ [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($s)).Replace('-','') }} finally {{ $s.Dispose() }}",
         util::ps_escape(path)

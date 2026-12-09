@@ -416,7 +416,7 @@ const SETTINGS: &[Setting] = &[
             "Transparency of the taskbar and windows. Turning it off takes a little load off weak graphics cards.",
         ),
         default: Some(true),
-        game: Some(false),
+        game: None,
         when: When::SignIn,
         group: Group::System,
         values: &[Value {

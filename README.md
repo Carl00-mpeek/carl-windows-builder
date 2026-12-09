@@ -8,6 +8,12 @@ Builds a customized, bootable ISO from a stock Windows 10/11 ISO. Choose what st
 and what goes in a window, or use the command line. It is written in Rust, drives
 the DISM tools that come with Windows, and does not change the original ISO.
 
+> [!WARNING]
+> **Try it in a virtual machine first.** The tests so far went well: ISOs made with cwb installed
+> and worked in Windows 10 and Windows 11 virtual machines. No ISO has been installed on a real PC
+> yet. Always install a new ISO in a virtual machine (VirtualBox or Hyper-V, for example) and
+> check it before you put it on a real computer.
+
 ![The Apps page: two presets, then a switch for each app](assets/screenshot-en.png)
 
 ## Download
@@ -22,6 +28,11 @@ Get the latest version from the
 | `cwb-portable-x64.zip` | Portable version with the catalogs, READMEs and license texts |
 
 The files are not code-signed, so Windows SmartScreen may show a warning.
+
+**Updates:** each time cwb opens, it checks GitHub once for a newer version. If there is one,
+a bar at the top says so. Press **Update**: cwb downloads the new version, checks its SHA-256 hash
+against GitHub, installs it and opens again. The installed version runs its installer silently
+(Windows asks for administrator permission); the portable version replaces its files in place.
 
 ## What it does
 
