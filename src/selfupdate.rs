@@ -10,7 +10,7 @@ use crate::util;
 use anyhow::{anyhow, Context, Result};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 const LATEST: &str =
     "https://api.github.com/repos/Carl00-mpeek/carl-windows-builder/releases/latest";
@@ -123,9 +123,22 @@ pub fn check() -> Option<Release> {
 
 /// Onceki guncellemeden kalan eski exe'yi siler.
 pub fn clean_up() {
-    if let Ok(exe) = exe() {
-        let _ = std::fs::remove_file(old_path(&exe));
+    let Ok(exe) = exe() else {
+        return;
+    };
+    let old = old_path(&exe);
+    if !old.exists() {
+        return;
     }
+    // Guncellemeden hemen sonra eski surum henuz kapaniyor olabilir; biraz beklenir.
+    std::thread::spawn(move || {
+        for _ in 0..20 {
+            if std::fs::remove_file(&old).is_ok() || !old.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
 }
 
 fn old_path(exe: &Path) -> PathBuf {
@@ -196,6 +209,11 @@ fn run_setup(setup: &Path, exe: &Path) -> Result<()> {
             &script,
         ])
         .creation_flags(util::CREATE_NO_WINDOW)
+        // Konsolu birakilmis bir islemin std tutamaclari gecersizdir; miras
+        // birakilirsa CreateProcess "istek desteklenmiyor" (os error 50) der.
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .context(t("Kurucu başlatılamadı.", "Could not start the installer."))?;
     Ok(())
@@ -272,6 +290,9 @@ fn restart(exe: &Path) -> Result<()> {
     Command::new(exe)
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .creation_flags(DETACHED_PROCESS)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .context(t(
             "Yeni sürüm açılamadı. cwb'yi yeniden açın.",
