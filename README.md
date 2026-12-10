@@ -144,7 +144,7 @@ A copy of `cwb.exe` that opens as a settings app and needs administrator rights.
 |---|---|
 | Memory integrity | Turns memory integrity (HVCI) on and off. Riot Vanguard may ask for it. Also shows Secure Boot, TPM and virtualization. A restart is needed |
 | Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
-| Store apps | Downloads and installs free Microsoft Store apps without the Store, from a list or by link. The Store itself is in the list |
+| Store apps | Searches the Microsoft Store and installs free apps without the Store: type a name or paste a Store link, then press Get. The Store itself can be found the same way |
 
 If Windows Update is off, it is turned on while Store apps are being installed and then off again.
 

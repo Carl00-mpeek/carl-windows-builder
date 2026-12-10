@@ -79,7 +79,8 @@ try {
     [void][Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallOptions, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
     $itemType = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
     $script:entitlement = [Windows.ApplicationModel.Store.Preview.InstallControl.GetEntitlementResult, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
-    $script:itemList = ([type]'System.Collections.Generic.IReadOnlyList`1').MakeGenericType($itemType)
+    # A [type]'...' string cast fails here with "Derived classes must provide an implementation".
+    $script:itemList = [System.Collections.Generic.IReadOnlyList`1].MakeGenericType(@($itemType))
     $manager = New-Object Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager
 
     foreach ($id in $Ids) {

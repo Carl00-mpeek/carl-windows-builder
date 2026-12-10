@@ -89,24 +89,114 @@ pub fn ps_escape(path: &Path) -> String {
     path.display().to_string().replace('\'', "''")
 }
 
-/// Programi yonetici izni isteyerek yeniden baslatir. `args`: bagimsiz degiskenleri
-/// veren PowerShell ifadesi.
+/// Programi yonetici izni isteyerek yeniden baslatir. `args`: komut satiri.
+/// PowerShell uzerinden degil dogrudan Windows'tan istenir; PowerShell'in
+/// acilmasi yavas bilgisayarlarda saniyeler suruyordu.
 pub fn relaunch_elevated(args: &str) -> Result<()> {
-    let exe = ps_escape(&std::env::current_exe()?);
-    powershell(&format!(
-        "$ErrorActionPreference='Stop'; Start-Process -FilePath '{exe}' -Verb RunAs -ArgumentList ({args})"
-    ))
-    .map_err(|_| anyhow!(tr!("Yönetici olarak açılamadı (izin verilmedi).", "Could not reopen as administrator (permission was not given).")))?;
+    let exe = wide_z(&std::env::current_exe()?.display().to_string());
+    let (verb, args) = (wide_z("runas"), wide_z(args));
+    const SW_SHOWNORMAL: i32 = 1;
+    // SAFETY: tum metinler sifirla biten gecerli UTF-16; pencere ve klasor bos.
+    let code = unsafe {
+        CoInitializeEx(std::ptr::null(), 0x2 | 0x4);
+        ShellExecuteW(
+            0,
+            verb.as_ptr(),
+            exe.as_ptr(),
+            args.as_ptr(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // 32'den buyukse basarili; izin verilmeyince 5 (erisim engellendi) doner.
+    if code <= 32 {
+        return Err(anyhow!(tr!(
+            "Yönetici olarak açılamadı (izin verilmedi).",
+            "Could not reopen as administrator (permission was not given)."
+        )));
+    }
     Ok(())
+}
+
+fn wide_z(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Bu islemi calistiran kullanicinin SID'i ("S-1-5-21-...").
+pub fn current_user_sid() -> Result<String> {
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER: i32 = 1;
+    // SAFETY: tanitici ve tamponlar bu islevde acilip kapatilir; TOKEN_USER'in
+    // ilk alani SID isaretcisidir ve tampon yasadikca gecerlidir.
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(anyhow!("OpenProcessToken"));
+        }
+        let mut buf = [0usize; 64];
+        let mut len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TOKEN_USER,
+            buf.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buf) as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        if ok == 0 {
+            return Err(anyhow!("GetTokenInformation"));
+        }
+        let mut text: *mut u16 = std::ptr::null_mut();
+        if ConvertSidToStringSidW(buf[0] as *const std::ffi::c_void, &mut text) == 0 {
+            return Err(anyhow!("ConvertSidToStringSidW"));
+        }
+        let n = (0..).take_while(|&i| *text.add(i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text.cast());
+        Ok(sid)
+    }
 }
 
 #[link(name = "shell32")]
 extern "system" {
     fn IsUserAnAdmin() -> i32;
+    fn ShellExecuteW(
+        window: isize,
+        verb: *const u16,
+        file: *const u16,
+        args: *const u16,
+        dir: *const u16,
+        show: i32,
+    ) -> isize;
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    fn CoInitializeEx(reserved: *const std::ffi::c_void, flags: u32) -> i32;
+}
+
+#[link(name = "advapi32")]
+extern "system" {
+    fn OpenProcessToken(
+        process: *mut std::ffi::c_void,
+        access: u32,
+        token: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn GetTokenInformation(
+        token: *mut std::ffi::c_void,
+        class: i32,
+        info: *mut std::ffi::c_void,
+        len: u32,
+        needed: *mut u32,
+    ) -> i32;
+    fn ConvertSidToStringSidW(sid: *const std::ffi::c_void, text: *mut *mut u16) -> i32;
 }
 
 #[link(name = "kernel32")]
 extern "system" {
+    fn GetCurrentProcess() -> *mut std::ffi::c_void;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    fn LocalFree(mem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
     fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
     fn FreeConsole() -> i32;
     fn MultiByteToWideChar(

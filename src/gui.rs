@@ -933,9 +933,9 @@ impl App {
         let path = std::env::temp_dir().join(format!("cwb-{}.json", std::process::id()));
         let result = self.form.to_config().save(&path).and_then(|()| {
             util::relaunch_elevated(&format!(
-                "'gui --lang {} --handover \"{}\"'",
+                "gui --lang {} --handover \"{}\"",
                 lang::current().code(),
-                util::ps_escape(&path)
+                path.display()
             ))
         });
         match result {

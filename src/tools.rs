@@ -51,11 +51,14 @@ pub fn run(user: Option<String>) -> Result<()> {
             "Yönetici izni alınamadı.",
             "Administrator rights are missing."
         ))),
-        None => util::relaunch_elevated(&format!(
-            "'tools --lang {} --user ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
-            lang::current().code()
-        ))
-        .map(|()| false),
+        None => util::current_user_sid()
+            .and_then(|sid| {
+                util::relaunch_elevated(&format!(
+                    "tools --lang {} --user {sid}",
+                    lang::current().code()
+                ))
+            })
+            .map(|()| false),
     };
     match ready {
         Ok(true) => gui::open_window(NAME, [980.0, 700.0], move |ctx| Tools::new(user, ctx)),
@@ -710,142 +713,162 @@ fn set_hvci(reg: &Registry, on: bool) -> Result<()> {
 
 // ---- Store uygulamalari ----
 
-/// Store kimligi, Turkce ve Ingilizce ad.
-type StoreApp = (&'static str, &'static str, &'static str);
-
-const STORE_APPS: &[(&str, &str, &[StoreApp])] = &[
-    (
-        "Store ve Xbox",
-        "Store and Xbox",
-        &[
-            ("9WZDNCRFJBMP", "Microsoft Store", "Microsoft Store"),
-            (
-                "9NBLGGH4NNS1",
-                "Uygulama Yükleyicisi (winget)",
-                "App Installer (winget)",
-            ),
-            ("9MV0B5HZVK9Z", "Xbox", "Xbox"),
-            ("9MWPM2CQNLHN", "Oyun Hizmetleri", "Gaming Services"),
-            ("9NZKPSTSNW4P", "Xbox Game Bar", "Xbox Game Bar"),
-            ("9WZDNCRD1HKW", "Xbox oturum açma", "Xbox Identity Provider"),
-        ],
-    ),
-    (
-        "Windows uygulamaları",
-        "Windows apps",
-        &[
-            ("9WZDNCRFHVN5", "Hesap Makinesi", "Calculator"),
-            ("9WZDNCRFJBH4", "Fotoğraflar", "Photos"),
-            ("9PCFS5B6T72H", "Paint", "Paint"),
-            ("9MSMLRH6LZF3", "Not Defteri", "Notepad"),
-            ("9MZ95KL8MR0L", "Ekran Alıntısı Aracı", "Snipping Tool"),
-            ("9N0DX20HK701", "Windows Terminal", "Windows Terminal"),
-            ("9WZDNCRFJ3PT", "Medya Oynatıcı", "Media Player"),
-            ("9WZDNCRFJBBG", "Kamera", "Camera"),
-            ("9WZDNCRFJ3PR", "Saat", "Clock"),
-            ("9NBLGGH4QGHW", "Yapışkan Notlar", "Sticky Notes"),
-            ("9NMPJ99VJBWV", "Telefon Bağlantısı", "Phone Link"),
-        ],
-    ),
-    (
-        "Diğer uygulamalar",
-        "Other apps",
-        &[
-            ("9NKSQGP7F2NH", "WhatsApp", "WhatsApp"),
-            ("9NCBCSZSJRSB", "Spotify", "Spotify"),
-            ("9PGW18NPBZV5", "Minecraft Launcher", "Minecraft Launcher"),
-            ("9WZDNCRFJ3TJ", "Netflix", "Netflix"),
-            ("9PKTQ5699M62", "iCloud", "iCloud"),
-        ],
-    ),
-    (
-        "Video ve resim biçimleri",
-        "Video and image formats",
-        &[
-            ("9PMMSR1CGPWG", "HEIF resimleri", "HEIF images"),
-            ("9N4D0MSMP0PT", "VP9 videoları", "VP9 videos"),
-            ("9MVZQVXJBQ9V", "AV1 videoları", "AV1 videos"),
-            ("9N95Q1ZZPMH4", "MPEG-2 videoları", "MPEG-2 videos"),
-        ],
-    ),
-];
-
-fn listed_name(id: &str) -> Option<&'static str> {
-    let app = STORE_APPS.iter().flat_map(|g| g.2).find(|a| a.0 == id)?;
-    Some(t(app.1, app.2))
-}
-
-/// Store aramasinda bulunan uygulama.
-#[derive(serde::Deserialize, Clone)]
+/// Store'da bulunan uygulama.
+#[derive(Clone, Debug, PartialEq)]
 struct Found {
     id: String,
     name: String,
-    #[serde(default)]
     publisher: String,
+    /// Logo adresi; bos olabilir.
+    logo: String,
+    /// Logonun arka plan rengi (Store'daki gibi).
+    color: Option<egui::Color32>,
 }
 
-/// Microsoft Store uygulamasinin kendi kullandigi arama. Winget'in arama
+/// Store'un "#1ed760" gibi rengi; "transparent" ya da bossa `None`.
+fn parse_color(text: &str) -> Option<egui::Color32> {
+    let hex = text.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let n = u32::from_str_radix(hex, 16).ok()?;
+    Some(egui::Color32::from_rgb(
+        (n >> 16) as u8,
+        (n >> 8) as u8,
+        n as u8,
+    ))
+}
+
+/// Arama ya da urun yanitindaki bir uygulama. Ucretliler atlanir.
+fn found_from(v: &serde_json::Value) -> Option<Found> {
+    let id = v["ProductId"].as_str()?.to_ascii_uppercase();
+    if v["Price"].as_f64().unwrap_or(0.0) != 0.0 {
+        return None;
+    }
+    // 100 piksele en yakin logo; kartta 44 nokta olarak cizilir.
+    let logo = v["Images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["ImageType"] == "logo" && i["Url"].is_string())
+        .min_by_key(|i| (i["Width"].as_i64().unwrap_or(0) - 100).abs());
+    Some(Found {
+        id,
+        name: v["Title"].as_str().unwrap_or_default().trim().to_string(),
+        publisher: v["PublisherName"].as_str().unwrap_or_default().to_string(),
+        logo: logo
+            .map_or("", |i| i["Url"].as_str().unwrap_or(""))
+            .to_string(),
+        color: logo.and_then(|i| parse_color(i["BackgroundColor"].as_str()?)),
+    })
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetUserDefaultGeoName(name: *mut u16, len: i32) -> i32;
+}
+
+/// Kullanicinin Windows'ta secili bolgesi ("TR"); fiyat ve sonuclar ona gore.
+fn market() -> String {
+    let mut buf = [0u16; 16];
+    // SAFETY: tampon gecerli ve uzunlugu dogru.
+    let n = unsafe { GetUserDefaultGeoName(buf.as_mut_ptr(), buf.len() as i32) };
+    let geo = String::from_utf16_lossy(&buf[..(n.max(1) - 1) as usize]);
+    if geo.len() == 2 && geo.chars().all(|c| c.is_ascii_alphabetic()) {
+        geo.to_ascii_uppercase()
+    } else {
+        "US".into()
+    }
+}
+
+/// URL icin kacis; harf, rakam ve `-_.~` disindaki her bayt %XX olur.
+fn url_escape(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// curl ile indirir; PowerShell acmaktan cok daha hizli.
+fn fetch(url: &str, seconds: u32) -> Result<Vec<u8>> {
+    let out = Command::new(crate::latest::curl_exe())
+        .args(crate::latest::CURL_ARGS)
+        .args(["--max-time", &seconds.to_string(), url])
+        .stdin(Stdio::null())
+        .creation_flags(util::CREATE_NO_WINDOW)
+        .output()
+        .context("curl.exe")?;
+    if !out.status.success() {
+        bail!(t(
+            "Store'a ulaşılamadı. İnternet bağlantısını denetleyin.",
+            "Could not reach the Store. Check the internet connection.",
+        ));
+    }
+    Ok(out.stdout)
+}
+
+/// Microsoft Store uygulamasinin kendi kullandigi hizmet. Winget'in arama
 /// hizmeti Spotify, Discord gibi bircok uygulamayi bulmuyor.
-/// Yalnizca ucretsiz Store paketleri dondurulur; XP ile baslayan masaustu
-/// programlari AppInstallManager ile kurulamaz.
-fn search_store(query: &str) -> Result<Vec<Found>> {
-    // Aranan metin kacis gerektirmesin diye ortam degiskeniyle verilir.
-    const SCRIPT: &str = r"$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$market = [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName
-$q = [uri]::EscapeDataString($env:CWB_QUERY)
-$r = Invoke-RestMethod -UseBasicParsing -Uri ('https://storeedgefd.dsx.mp.microsoft.com/v9.0/search?market={0}&locale={1}&deviceFamily=Windows.Desktop&query={2}' -f $market, $env:CWB_LOCALE, $q)
-ConvertTo-Json -Compress -InputObject @($r.Payload.SearchResults | Where-Object { $_.Price -eq 0 } | ForEach-Object { @{ id = [string]$_.ProductId; name = [string]$_.Title; publisher = [string]$_.PublisherName } })";
+fn store_api(path: &str, extra: &str) -> Result<serde_json::Value> {
     let locale = match lang::current().code() {
         "tr" => "tr-TR",
         _ => "en-US",
     };
-    let out = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            SCRIPT,
-        ])
-        .env("CWB_QUERY", query)
-        .env("CWB_LOCALE", locale)
-        .stdin(Stdio::null())
-        .creation_flags(util::CREATE_NO_WINDOW)
-        .output()
-        .context("powershell.exe")?;
-    if !out.status.success() {
-        let e = String::from_utf8_lossy(&out.stderr);
-        let first = e
-            .lines()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim();
-        bail!(tr!(
-            "Store'da aranamadı. İnternet bağlantısını denetleyin. {first}",
-            "Could not search the Store. Check the internet connection. {first}"
-        ));
-    }
-    let found: Vec<Found> = serde_json::from_slice(&out.stdout).context("Store")?;
-    Ok(tidy_found(found))
+    let url = format!(
+        "https://storeedgefd.dsx.mp.microsoft.com/v9.0/{path}?market={}&locale={locale}&deviceFamily=Windows.Desktop{extra}",
+        market()
+    );
+    let body = fetch(&url, 30)?;
+    serde_json::from_slice(&body).context("Store")
 }
 
-/// Store paketi mi? Degilse (XP...) masaustu programidir, gosterilir ama kurulamaz.
+/// Yalnizca ucretsiz Store paketleri dondurulur; XP ile baslayan masaustu
+/// programlari AppInstallManager ile kurulamaz, gosterilmez.
+fn search_store(query: &str) -> Result<Vec<Found>> {
+    let json = store_api("search", &format!("&query={}", url_escape(query)))?;
+    let list = json["Payload"]["SearchResults"].as_array();
+    Ok(tidy_found(
+        list.into_iter().flatten().filter_map(found_from).collect(),
+    ))
+}
+
+/// Baglantiyla ya da kimlikle verilen tek uygulama.
+fn store_product(id: &str) -> Result<Vec<Found>> {
+    let json = store_api(&format!("products/{id}"), "")?;
+    let mut found = found_from(&json["Payload"]).into_iter().collect::<Vec<_>>();
+    if found.is_empty() {
+        bail!(t(
+            "Bu uygulama Store'da bulunamadı ya da ücretli.",
+            "This app was not found in the Store or is not free.",
+        ));
+    }
+    found.retain(|f| f.id == id);
+    Ok(found)
+}
+
+/// Kartta gosterilecek boyda PNG logo.
+fn fetch_logo(url: &str) -> Option<Vec<u8>> {
+    let url = match url.strip_prefix("//") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    };
+    let sep = if url.contains('?') { '&' } else { '?' };
+    fetch(&format!("{url}{sep}w=88&h=88&format=png"), 20).ok()
+}
+
+/// Store paketi mi? Degilse (XP...) masaustu programidir, kurulamaz.
 fn is_package(id: &str) -> bool {
     id.len() == 12 && id.starts_with('9')
 }
 
-/// Store paketleri once, masaustu programlari sonra; tekrarlar atilir.
+/// Yalnizca kurulabilen Store paketleri; tekrarlar atilir.
 fn tidy_found(found: Vec<Found>) -> Vec<Found> {
     let mut seen = BTreeSet::new();
-    let (mut packages, programs): (Vec<Found>, Vec<Found>) = found
+    found
         .into_iter()
-        .filter(|f| (is_package(&f.id) || f.id.starts_with("XP")) && seen.insert(f.id.clone()))
-        .partition(|f| is_package(&f.id));
-    packages.extend(programs);
-    packages
+        .filter(|f| is_package(&f.id) && seen.insert(f.id.clone()))
+        .collect()
 }
 
 /// Aranan metin bir Store baglantisi ya da kimligi mi?
@@ -987,6 +1010,7 @@ enum Msg {
     Security(Result<Security>),
     Plan(Result<bool>),
     Found(Result<Vec<Found>>),
+    Logo(String, Option<Vec<u8>>),
     App(Option<String>, Progress),
     InstallEnded(Result<()>),
 }
@@ -1004,17 +1028,19 @@ struct Tools {
     plan: bool,
     /// Guc plani okunuyor ya da degisiyor.
     plan_busy: bool,
-    picked: BTreeSet<String>,
-    /// Aramada ya da baglantiyla bulunup listede olmayanlarin adi ve yapimcisi.
-    names: BTreeMap<String, (String, String)>,
-    /// Secilip son arama sonuclarinda gorunmeyenler, eklenme sirasiyla.
-    added: Vec<String>,
     query: String,
     searching: bool,
     /// `None`: henuz aranmadi.
-    results: Option<Vec<String>>,
-    installing: bool,
-    installs: Vec<(String, Progress)>,
+    results: Option<Vec<Found>>,
+    /// Indirilen logolar; `None`: iniyor ya da inemedi.
+    logos: BTreeMap<String, Option<egui::TextureHandle>>,
+    /// Kurulumu istenen uygulamalarin adi; sonuclar degisse de durum yazilabilsin.
+    names: BTreeMap<String, String>,
+    /// Sirasi gelmemis kurulumlar.
+    queue: Vec<String>,
+    /// Su an kurulanlar.
+    running: Vec<String>,
+    installs: BTreeMap<String, Progress>,
     status: Option<(bool, String)>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -1033,14 +1059,14 @@ impl Tools {
             settings: Vec::new(),
             plan: false,
             plan_busy: true,
-            picked: BTreeSet::new(),
-            names: BTreeMap::new(),
-            added: Vec::new(),
             query: String::new(),
             searching: false,
             results: None,
-            installing: false,
-            installs: Vec::new(),
+            logos: BTreeMap::new(),
+            names: BTreeMap::new(),
+            queue: Vec::new(),
+            running: Vec::new(),
+            installs: BTreeMap::new(),
             status: None,
             tx,
             rx,
@@ -1078,7 +1104,7 @@ impl Tools {
         self.settings = SETTINGS.iter().map(|s| self.reg.is_on(s)).collect();
     }
 
-    fn poll(&mut self) {
+    fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
             let result = match msg {
                 Msg::Security(result) => result.map(|s| {
@@ -1092,27 +1118,47 @@ impl Tools {
                 Msg::Found(result) => {
                     self.searching = false;
                     result.map(|found| {
-                        let ids = found.iter().map(|f| f.id.clone()).collect();
-                        for f in found {
-                            self.names.insert(f.id, (f.name, f.publisher));
+                        for f in &found {
+                            if f.logo.is_empty() || self.logos.contains_key(&f.id) {
+                                continue;
+                            }
+                            self.logos.insert(f.id.clone(), None);
+                            let (id, url) = (f.id.clone(), f.logo.clone());
+                            self.spawn(ctx, move |send| send(Msg::Logo(id, fetch_logo(&url))));
                         }
-                        self.results = Some(ids);
+                        self.results = Some(found);
                     })
                 }
-                Msg::App(Some(id), progress) => {
-                    if let Some(i) = self.installs.iter_mut().find(|i| i.0 == id) {
-                        i.1 = progress;
+                Msg::Logo(id, png) => {
+                    let image = png.and_then(|b| eframe::icon_data::from_png_bytes(&b).ok());
+                    if let Some(icon) = image {
+                        let side = [icon.width as usize, icon.height as usize];
+                        let image = egui::ColorImage::from_rgba_unmultiplied(side, &icon.rgba);
+                        let texture = ctx.load_texture(&id, image, egui::TextureOptions::LINEAR);
+                        self.logos.insert(id, Some(texture));
                     }
                     Ok(())
                 }
+                Msg::App(Some(id), progress) => {
+                    let failed = matches!(progress, Progress::Failed { .. });
+                    let text = format!("{}: {}", self.app_name(&id), progress.show().2);
+                    self.installs.insert(id, progress);
+                    if failed {
+                        Err(anyhow!(text))
+                    } else {
+                        Ok(())
+                    }
+                }
                 Msg::App(None, progress) => Err(anyhow!(progress.show().2)),
                 Msg::InstallEnded(result) => {
-                    self.installing = false;
-                    for (_, p) in &mut self.installs {
-                        if matches!(p, Progress::Waiting | Progress::Percent(_)) {
+                    for id in std::mem::take(&mut self.running) {
+                        if let Some(p @ (Progress::Waiting | Progress::Percent(_))) =
+                            self.installs.get_mut(&id)
+                        {
                             *p = Progress::failed(t("Kurulum tamamlanmadı.", "Did not finish."));
                         }
                     }
+                    self.start_queue(ctx);
                     result
                 }
             };
@@ -1323,10 +1369,34 @@ impl Tools {
     }
 
     fn app_name(&self, id: &str) -> String {
-        listed_name(id)
-            .map(str::to_string)
-            .or_else(|| self.names.get(id).map(|n| n.0.clone()))
+        self.names
+            .get(id)
+            .cloned()
             .unwrap_or_else(|| id.to_string())
+    }
+
+    fn installing(&self) -> bool {
+        !self.running.is_empty()
+    }
+
+    /// Kurulumu siraya koyar; o an kurulum yoksa hemen baslar.
+    fn install(&mut self, ctx: &egui::Context, app: &Found) {
+        self.names.insert(app.id.clone(), app.name.clone());
+        self.installs.insert(app.id.clone(), Progress::Waiting);
+        self.queue.push(app.id.clone());
+        self.status = None;
+        self.start_queue(ctx);
+    }
+
+    fn start_queue(&mut self, ctx: &egui::Context) {
+        if self.installing() || self.queue.is_empty() {
+            return;
+        }
+        let ids = std::mem::take(&mut self.queue);
+        self.running = ids.clone();
+        self.spawn(ctx, move |send| {
+            send(Msg::InstallEnded(install_apps(&ids, send)));
+        });
     }
 
     fn store_tab(&mut self, ui: &mut egui::Ui) {
@@ -1334,27 +1404,10 @@ impl Tools {
             ui,
             "Store",
             t(
-                "Microsoft Store'daki ücretsiz uygulamaları arayıp Microsoft'un sunucularından kurar. Microsoft Store'un kurulu olması gerekmez.",
-                "Searches the Microsoft Store for free apps and installs them from Microsoft's servers. The Microsoft Store does not have to be installed.",
+                "Microsoft Store'daki ücretsiz uygulamaları arayıp Microsoft'un sunucularından kurar; Microsoft Store'un kurulu olması gerekmez. Uygulama adı ya da Store bağlantısı yazabilirsiniz. Kurduğunuz her uygulama kendi lisans koşullarına tabidir. Windows Update kapalıysa kurulum süresince açılır, sonra yeniden kapatılır.",
+                "Searches the Microsoft Store for free apps and installs them from Microsoft's servers; the Microsoft Store does not have to be installed. You can type an app name or a Store link. Each app you install has its own license terms. If Windows Update is off, it is turned on during the installation and then off again.",
             ),
         );
-        if !self.installs.is_empty() {
-            look::card(ui, |ui| {
-                for (id, progress) in &self.installs {
-                    let (g, color, text) = progress.show();
-                    ui.horizontal_wrapped(|ui| {
-                        look::glyph(ui, g, 14.0, color);
-                        ui.label(RichText::new(self.app_name(id)).font(look::bold(13.5)));
-                        look::dim(ui, &text);
-                    });
-                }
-            });
-            ui.add_space(6.0);
-        }
-        ui.add_enabled_ui(!self.installing, |ui| self.store_choices(ui));
-    }
-
-    fn store_choices(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let edit = look::input(&mut self.query)
                 .hint_text(t(
@@ -1364,79 +1417,139 @@ impl Tools {
                 .desired_width(ui.available_width() - 110.0);
             let left = ui.add(edit).lost_focus();
             let entered = left && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let label = if self.searching {
-                "…"
-            } else {
-                t("Ara", "Search")
-            };
-            let search = look::button(icon::SEARCH, label);
+            let search = look::button(icon::SEARCH, t("Ara", "Search"));
             if ui.add_enabled(!self.searching, search).clicked() || entered {
                 self.search(ui.ctx());
             }
         });
-        ui.add_space(4.0);
-        let count = self.picked.len();
-        let label = tr!("Seçilenleri kur ({count})", "Install selected ({count})");
-        let install = look::primary(icon::DOWNLOAD, &label);
-        let clicked = ui
-            .horizontal(|ui| {
-                let clicked = ui.add_enabled(count > 0, install).clicked();
-                look::info(
-                    ui,
-                    "Store",
-                    t(
-                        "Yalnızca ücretsiz Store uygulamaları kurulabilir. Kurduğunuz her uygulama kendi lisans koşullarına tabidir. Windows Update kapalıysa kurulum süresince açılır, sonra yeniden kapatılır.",
-                        "Only free Store apps can be installed. Each app you install has its own license terms. If Windows Update is off, it is turned on during the installation and then off again.",
-                    ),
-                );
-                clicked
-            })
-            .inner;
-        if clicked {
-            let ids: Vec<String> = std::mem::take(&mut self.picked).into_iter().collect();
-            self.installs = ids.iter().map(|i| (i.clone(), Progress::Waiting)).collect();
-            self.added.clear();
-            self.installing = true;
-            self.status = None;
-            self.spawn(ui.ctx(), move |send| {
-                send(Msg::InstallEnded(install_apps(&ids, send)));
+        ui.add_space(10.0);
+
+        if self.searching {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                look::dim(ui, t("Aranıyor…", "Searching…"));
             });
+            return;
         }
-
-        // Secilip artik ekranda olmayanlar kaybolmasin.
-        let shown: BTreeSet<&String> = self.results.iter().flatten().collect();
-        let added: Vec<String> = self
-            .added
-            .iter()
-            .filter(|id| self.picked.contains(*id) && !shown.contains(id))
-            .cloned()
-            .collect();
-        if !added.is_empty() {
-            look::section(ui, t("Seçilenler", "Selected"));
-            self.app_tiles(ui, &added);
+        let Some(results) = self.results.clone() else {
+            return;
+        };
+        if results.is_empty() {
+            look::dim(
+                ui,
+                t(
+                    "Kurulabilecek bir uygulama bulunamadı.",
+                    "No app that can be installed was found.",
+                ),
+            );
+            return;
         }
-        if let Some(results) = self.results.clone() {
-            look::section(ui, t("Arama sonuçları", "Search results"));
-            if results.is_empty() {
-                look::dim(
-                    ui,
-                    t(
-                        "Kurulabilecek bir Store uygulaması bulunamadı.",
-                        "No Store app that can be installed was found.",
-                    ),
-                );
-            }
-            self.app_tiles(ui, &results);
+        let columns = if ui.available_width() >= 560.0 { 2 } else { 1 };
+        let mut wanted = None;
+        for row in results.chunks(columns) {
+            ui.columns(columns, |cols| {
+                for (ui, app) in cols.iter_mut().zip(row) {
+                    if self.app_card(ui, app) {
+                        wanted = Some(app.clone());
+                    }
+                }
+            });
+            ui.add_space(2.0);
         }
-
-        for (tr_title, en_title, apps) in STORE_APPS {
-            look::section(ui, t(tr_title, en_title));
-            let ids: Vec<String> = apps.iter().map(|a| a.0.to_string()).collect();
-            self.app_tiles(ui, &ids);
+        if let Some(app) = wanted {
+            self.install(ui.ctx(), &app);
         }
     }
 
-    /// Baglanti ya da kimlik yazildiysa uygulamayi secer, yoksa Store'da arar.
+    /// Store'daki gibi kart: logo, ad, yapimci ve sagda Yukle ya da durum.
+    /// Yukle'ye basildiysa `true`.
+    fn app_card(&self, ui: &mut egui::Ui, app: &Found) -> bool {
+        look::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(48.0);
+                self.logo(ui, app, 44.0);
+                ui.add_space(6.0);
+                let layout = egui::Layout::right_to_left(egui::Align::Center);
+                ui.with_layout(layout, |ui| {
+                    let clicked = self.app_action(ui, &app.id);
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        let name = RichText::new(&app.name).font(look::bold(13.5));
+                        ui.add(egui::Label::new(name).truncate())
+                            .on_hover_text(&app.name);
+                        let publisher = RichText::new(&app.publisher)
+                            .size(12.0)
+                            .color(look::white(0.6));
+                        ui.add(egui::Label::new(publisher).truncate());
+                    });
+                    clicked
+                })
+                .inner
+            })
+            .inner
+        })
+    }
+
+    fn logo(&self, ui: &mut egui::Ui, app: &Found, size: f32) {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+        let back = app.color.unwrap_or(look::white(0.08));
+        ui.painter().rect_filled(rect, 6.0, back);
+        match self.logos.get(&app.id) {
+            Some(Some(texture)) => {
+                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                ui.painter()
+                    .image(texture.id(), rect, uv, egui::Color32::WHITE);
+            }
+            _ => {
+                let letter: String = app.name.chars().take(1).collect();
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    letter,
+                    look::bold(18.0),
+                    look::white(0.85),
+                );
+            }
+        }
+    }
+
+    /// Kartin sagindaki dugme ya da kurulum durumu.
+    fn app_action(&self, ui: &mut egui::Ui, id: &str) -> bool {
+        let get = |ui: &mut egui::Ui| {
+            let button =
+                look::primary(icon::DOWNLOAD, t("Yükle", "Get")).min_size(egui::vec2(84.0, 32.0));
+            ui.add(button).clicked()
+        };
+        match self.installs.get(id) {
+            None => get(ui),
+            Some(Progress::Waiting) => {
+                look::dim(ui, t("Sırada", "Waiting"));
+                false
+            }
+            Some(Progress::Percent(n)) => {
+                let bar = egui::ProgressBar::new(*n as f32 / 100.0)
+                    .desired_width(84.0)
+                    .text(tr!("%{n}", "{n}%"));
+                ui.add(bar);
+                false
+            }
+            Some(Progress::Done) => {
+                ui.label(RichText::new(t("Kuruldu", "Installed")).color(look::GREEN));
+                look::glyph(ui, icon::CHECK, 14.0, look::GREEN);
+                false
+            }
+            Some(p) => {
+                // Kurulamadi: nedeni simgenin ustunde, yeniden denenebilir.
+                let clicked = get(ui);
+                let (g, color, text) = p.show();
+                ui.label(RichText::new(g).font(look::icons(14.0)).color(color))
+                    .on_hover_text(text);
+                clicked
+            }
+        }
+    }
+
+    /// Baglanti ya da kimlik yazildiysa o uygulamayi, yoksa aramayi getirir.
     fn search(&mut self, ctx: &egui::Context) {
         let query = self.query.trim().to_string();
         if query.is_empty() {
@@ -1450,42 +1563,10 @@ impl Tools {
         }
         match store_id(&query) {
             Ok(id) => {
-                if listed_name(&id).is_none() && !self.added.contains(&id) {
-                    self.added.push(id.clone());
-                }
-                self.picked.insert(id);
-                self.query.clear();
+                self.searching = true;
+                self.spawn(ctx, move |send| send(Msg::Found(store_product(&id))));
             }
             Err(e) => self.status = Some((false, e.to_string())),
-        }
-    }
-
-    fn app_tiles(&mut self, ui: &mut egui::Ui, ids: &[String]) {
-        let tiles: Vec<look::Tile> = ids
-            .iter()
-            .map(|id| {
-                let publisher = self.names.get(id).map_or("", |n| n.1.as_str());
-                let mut tile =
-                    look::Tile::switch(&self.app_name(id), publisher, self.picked.contains(id));
-                if !is_package(id) {
-                    tile.enabled = false;
-                    tile.tag = t(
-                        "Masaüstü programı; yapımcısının sitesinden indirin",
-                        "Desktop program; download it from its maker's site",
-                    )
-                    .into();
-                }
-                tile
-            })
-            .collect();
-        if let Some(i) = look::tiles(ui, &tiles) {
-            let id = &ids[i];
-            if !self.picked.remove(id) {
-                self.picked.insert(id.clone());
-                if listed_name(id).is_none() && !self.added.contains(id) {
-                    self.added.push(id.clone());
-                }
-            }
         }
     }
 
@@ -1510,9 +1591,9 @@ impl Tools {
 
 impl eframe::App for Tools {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll();
+        self.poll(ctx);
         // Yarida kalirsa gecici acilan Windows Update hizmeti acik kalir.
-        if self.installing && ctx.input(|i| i.viewport().close_requested()) {
+        if self.installing() && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.status = Some((
                 false,
@@ -1565,13 +1646,6 @@ mod tests {
     }
 
     #[test]
-    fn store_apps_have_valid_unique_ids() {
-        let ids: Vec<_> = STORE_APPS.iter().flat_map(|g| g.2).map(|a| a.0).collect();
-        assert!(ids.iter().all(|i| store_id(i).is_ok_and(|s| s == *i)));
-        assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), ids.len());
-    }
-
-    #[test]
     fn progress_lines() {
         let id = || Some("9NKSQGP7F2NH".to_string());
         let p = |s| parse_progress(s).unwrap();
@@ -1605,11 +1679,13 @@ mod tests {
     }
 
     #[test]
-    fn packages_come_before_programs() {
+    fn only_store_packages_are_kept() {
         let f = |id: &str| Found {
             id: id.into(),
             name: id.into(),
             publisher: String::new(),
+            logo: String::new(),
+            color: None,
         };
         let kept = tidy_found(vec![
             f("XPDDT99J9GKB5C"),
@@ -1618,7 +1694,31 @@ mod tests {
             f("WRONG"),
         ]);
         let ids: Vec<_> = kept.iter().map(|f| f.id.as_str()).collect();
-        assert_eq!(ids, ["9NKSQGP7F2NH", "XPDDT99J9GKB5C"]);
+        assert_eq!(ids, ["9NKSQGP7F2NH"]);
+    }
+
+    #[test]
+    fn search_result_gives_name_and_logo() {
+        let v: serde_json::Value = serde_json::from_str(
+            r##"{"ProductId":"9ncbcszsjrsb","Title":"Spotify ","PublisherName":"Spotify AB","Price":0.0,
+            "Images":[{"ImageType":"tile","Url":"https://x/tile","Width":100},
+                      {"ImageType":"logo","BackgroundColor":"#1ed760","Url":"https://x/big","Width":300},
+                      {"ImageType":"logo","BackgroundColor":"#1ed760","Url":"https://x/logo","Width":100}]}"##,
+        )
+        .unwrap();
+        let f = found_from(&v).unwrap();
+        assert_eq!(f.id, "9NCBCSZSJRSB");
+        assert_eq!(f.name, "Spotify");
+        assert_eq!(f.logo, "https://x/logo");
+        assert_eq!(f.color, Some(egui::Color32::from_rgb(0x1e, 0xd7, 0x60)));
+        let paid = serde_json::json!({"ProductId": "9NCBCSZSJRSB", "Price": 4.99});
+        assert!(found_from(&paid).is_none());
+        assert_eq!(parse_color("transparent"), None);
+    }
+
+    #[test]
+    fn query_is_escaped_for_the_url() {
+        assert_eq!(url_escape("müzik & video"), "m%C3%BCzik%20%26%20video");
     }
 
     #[test]

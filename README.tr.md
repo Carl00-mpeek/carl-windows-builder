@@ -140,7 +140,7 @@ Yalnızca Windows'la gelen araçları kullanırlar, winget gerekmez. ISO'ya tara
 |---|---|
 | Bellek bütünlüğü | Bellek bütünlüğünü (HVCI) açıp kapatır. Riot Vanguard isteyebilir. Secure Boot, TPM ve sanallaştırma durumunu da gösterir. Yeniden başlatmak gerekir |
 | Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
-| Store uygulamaları | Ücretsiz Microsoft Store uygulamalarını Store olmadan, listeden ya da bağlantıyla indirip kurar. Store'un kendisi de listededir |
+| Store uygulamaları | Microsoft Store'da arayıp ücretsiz uygulamaları Store olmadan kurar: adını yazın ya da Store bağlantısını yapıştırın, sonra Yükle'ye basın. Store'un kendisi de böyle bulunur |
 
 Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
 
