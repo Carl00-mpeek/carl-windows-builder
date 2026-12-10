@@ -251,23 +251,7 @@ pub fn write(disk: u32, size: u64, iso: &Path, opt: &Options) -> Result<()> {
             "install.wim 4 GB'tan büyük, FAT32 için parçalanıyor (DISM)",
             "install.wim is larger than 4 GB, splitting it for FAT32 (DISM)"
         ));
-        let image = format!("/ImageFile:{}", wim.display());
-        let parts = format!("/SWMFile:{}", dst.join(r"sources\install.swm").display());
-        let code = util::run_streaming(
-            "dism.exe",
-            &[
-                "/Split-Image",
-                &image,
-                &parts,
-                &format!("/FileSize:{SWM_MB}"),
-            ],
-        )?;
-        if code != 0 {
-            bail!(tr!(
-                "install.wim parçalanamadı (DISM kodu {code}).",
-                "Could not split install.wim (DISM code {code})."
-            ));
-        }
+        split_wim(&wim, &dst.join("sources"), image_size(&wim).unwrap_or(0))?;
     }
 
     if !opt.gpt {
@@ -397,6 +381,70 @@ fn bios_boot(src: &Path, letter: &char) -> Result<()> {
     Ok(())
 }
 
+/// install.wim'i FAT32'ye sigan install.swm parcalarina boler.
+///
+/// DISM bellege dogrudan yazinca cok yavaslar: Windows cikarilabilir bellekte
+/// yazma onbellegini kapatir, DISM de kucuk parcalarla yazar. Bu yuzden once
+/// bilgisayarin kendi diskindeki gecici klasore bolunur, parcalar sonra
+/// buyuk ve onceden ayrilmis bloklarla bellege kopyalanir. Yer yoksa dogrudan.
+fn split_wim(wim: &Path, dst_sources: &Path, wim_size: u64) -> Result<()> {
+    let temp = std::env::temp_dir().join(format!("cwb-swm-{}", std::process::id()));
+    let local = free_space(&std::env::temp_dir())
+        .is_some_and(|free| free > wim_size + wim_size / 10 + (1 << 30));
+    let out_dir = if local {
+        std::fs::create_dir_all(&temp)?;
+        temp.clone()
+    } else {
+        util::info(&tr!(
+            "Geçici klasörde yer yok; parçalar doğrudan belleğe yazılıyor (daha yavaş).",
+            "Not enough room in the temp folder; writing the parts straight to the drive (slower)."
+        ));
+        dst_sources.to_path_buf()
+    };
+    let result = (|| -> Result<()> {
+        let image = format!("/ImageFile:{}", wim.display());
+        let parts = format!("/SWMFile:{}", out_dir.join("install.swm").display());
+        let code = util::run_streaming(
+            "dism.exe",
+            &[
+                "/Split-Image",
+                &image,
+                &parts,
+                &format!("/FileSize:{SWM_MB}"),
+            ],
+        )?;
+        if code != 0 {
+            bail!(tr!(
+                "install.wim parçalanamadı (DISM kodu {code}).",
+                "Could not split install.wim (DISM code {code})."
+            ));
+        }
+        if local {
+            util::step(&tr!(
+                "Parçalar belleğe kopyalanıyor",
+                "Copying the parts to the drive"
+            ));
+            let total = dir_size(&temp)?;
+            copy_tree(&temp, dst_sources, None, &mut Progress::new(total))?;
+        }
+        Ok(())
+    })();
+    if local {
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+    result
+}
+
+/// Yolun bulundugu suruculerdeki bos yer.
+fn free_space(path: &Path) -> Option<u64> {
+    let out = util::powershell(&format!(
+        "([IO.DriveInfo]'{}').AvailableFreeSpace",
+        util::ps_escape(path)
+    ))
+    .ok()?;
+    out.trim().parse().ok()
+}
+
 fn dir_size(dir: &Path) -> Result<u64> {
     let mut total = 0;
     for entry in std::fs::read_dir(dir)? {
@@ -459,17 +507,71 @@ fn copy_tree(src: &Path, dst: &Path, skip: Option<&Path>, progress: &mut Progres
     Ok(())
 }
 
+/// Kopyalama blogu. Bellekte yazma onbellegi kapali oldugundan buyuk bloklar
+/// cok daha hizlidir.
+const CHUNK: usize = 8 << 20;
+
+/// Bir dosyayi kopyalar. Hiz icin:
+/// - Hedef dosyanin boyutu en bastan ayrilir; FAT32 her blokta tabloyu
+///   (FAT) yeniden yazmaz, kumeler bir kerede ve art arda ayrilir.
+/// - Buyuk dosyalarda okuma ayri bir is parcaciginda yapilir; ISO'dan okuma
+///   ile bellege yazma ayni anda yurur.
 fn copy_file(from: &Path, to: &Path, progress: &mut Progress) -> Result<()> {
     let mut input = std::fs::File::open(from)?;
+    let len = input.metadata()?.len();
     let mut output = std::fs::File::create(to)?;
-    let mut buf = vec![0u8; 4 << 20];
-    loop {
-        let n = input.read(&mut buf)?;
-        if n == 0 {
-            break;
+    if len > 0 {
+        output.set_len(len)?;
+    }
+    if len <= CHUNK as u64 {
+        let mut buf = Vec::with_capacity(len as usize);
+        input.read_to_end(&mut buf)?;
+        output.write_all(&buf)?;
+        progress.add(buf.len() as u64);
+    } else {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<std::io::Result<Vec<u8>>>(3);
+        let reader = std::thread::spawn(move || loop {
+            let mut buf = vec![0u8; CHUNK];
+            let mut filled = 0;
+            let res = loop {
+                match input.read(&mut buf[filled..]) {
+                    Ok(0) => break Ok(()),
+                    Ok(n) => {
+                        filled += n;
+                        if filled == CHUNK {
+                            break Ok(());
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => break Err(e),
+                }
+            };
+            if let Err(e) = res {
+                let _ = tx.send(Err(e));
+                return;
+            }
+            if filled == 0 {
+                return;
+            }
+            buf.truncate(filled);
+            if tx.send(Ok(buf)).is_err() {
+                return;
+            }
+        });
+        let mut written = 0u64;
+        for chunk in rx {
+            let chunk = chunk?;
+            output.write_all(&chunk)?;
+            written += chunk.len() as u64;
+            progress.add(chunk.len() as u64);
         }
-        output.write_all(&buf[..n])?;
-        progress.add(n as u64);
+        let _ = reader.join();
+        if written != len {
+            bail!(tr!(
+                "Dosya eksik okundu ({written} / {len} bayt).",
+                "The file was read incompletely ({written} / {len} bytes)."
+            ));
+        }
     }
     output.flush()?;
     Ok(())
