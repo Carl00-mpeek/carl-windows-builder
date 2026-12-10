@@ -241,10 +241,47 @@ pub fn write(disk: u32, size: u64, iso: &Path, opt: &Options) -> Result<()> {
     let dst = PathBuf::from(format!("{letter}:\\"));
 
     util::step(&tr!("Dosyalar kopyalanıyor", "Copying the files"));
-    let skip = split.then(|| wim.clone());
-    let total = need - skip.as_deref().and_then(image_size).unwrap_or(0);
+    let skip = split.then(|| PathBuf::from(r"sources\install.wim"));
+    let total = need - split.then(|| image_size(&wim)).flatten().unwrap_or(0);
     let mut progress = Progress::new(total);
-    copy_tree(&src, &dst, skip.as_deref(), &mut progress)?;
+    let mut copy = Copy {
+        dst: dst.clone(),
+        skip,
+        done: std::collections::HashSet::new(),
+    };
+    let mut src = src;
+    let mut wim = wim;
+    let mut attempt = 0;
+    loop {
+        match copy.tree(&src, Path::new(""), &mut progress) {
+            Ok(()) => break,
+            // Rufus SSS: "aygit hazir degil" (21) cogu zaman bellegin baglantisinin
+            // bir an kopmasidir (USB 3, uzatma kablosu). Yarim kalan dosya bastan
+            // yazilir; bitmis dosyalar atlanir.
+            Err(e) if attempt < RETRIES && side_of(&e).is_some() => {
+                attempt += 1;
+                util::warn(&format!("{e:#}"));
+                if side_of(&e) == Some(true) {
+                    util::info(&tr!(
+                        "ISO'ya erişilemiyor; yeniden bağlanıp kaldığı yerden devam ediliyor ({attempt}/{RETRIES}).",
+                        "The ISO cannot be read; mounting it again and continuing where it stopped ({attempt}/{RETRIES})."
+                    ));
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let _ = image::dismount_iso(iso);
+                    let letter = image::mount_iso(iso)?;
+                    src = PathBuf::from(format!("{letter}\\"));
+                    wim = src.join(r"sources\install.wim");
+                } else {
+                    util::info(&tr!(
+                        "Bellek bir an yanıt vermedi (bağlantı kopmuş olabilir); bekleyip kaldığı yerden devam ediliyor ({attempt}/{RETRIES}).",
+                        "The drive stopped responding for a moment (the connection may have dropped); waiting and continuing where it stopped ({attempt}/{RETRIES})."
+                    ));
+                    wait_for(&dst);
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
 
     if split {
         util::step(&tr!(
@@ -425,7 +462,12 @@ fn split_wim(wim: &Path, dst_sources: &Path, wim_size: u64) -> Result<()> {
                 "Copying the parts to the drive"
             ));
             let total = dir_size(&temp)?;
-            copy_tree(&temp, dst_sources, None, &mut Progress::new(total))?;
+            let mut copy = Copy {
+                dst: dst_sources.to_path_buf(),
+                skip: None,
+                done: std::collections::HashSet::new(),
+            };
+            copy.tree(&temp, Path::new(""), &mut Progress::new(total))?;
         }
         Ok(())
     })();
@@ -491,20 +533,85 @@ impl Progress {
     }
 }
 
-fn copy_tree(src: &Path, dst: &Path, skip: Option<&Path>, progress: &mut Progress) -> Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        if entry.metadata()?.is_dir() {
-            copy_tree(&from, &to, skip, progress)?;
-        } else if Some(from.as_path()) != skip {
-            copy_file(&from, &to, progress)
-                .with_context(|| tr!("Kopyalanamadı: {}", "Could not copy: {}", from.display()))?;
+/// Kopyalama sirasinda hangi tarafin bozuldugu.
+#[derive(Debug)]
+enum Side {
+    /// ISO'dan okunamadi (ISO ayrilmis olabilir; yeniden baglanip denenir).
+    Source(std::io::Error),
+    /// Bellege yazilamadi.
+    Target(std::io::Error),
+}
+
+impl std::fmt::Display for Side {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Side::Source(e) => write!(
+                f,
+                "{} {e}",
+                tr!("ISO'dan okunamadı:", "Could not read from the ISO:")
+            ),
+            Side::Target(e) => write!(
+                f,
+                "{} {e}",
+                tr!("Belleğe yazılamadı:", "Could not write to the drive:")
+            ),
         }
     }
-    Ok(())
+}
+
+impl std::error::Error for Side {}
+
+/// Kopyalama hatasi yeniden denenirken en fazla kac kez.
+const RETRIES: u32 = 5;
+
+/// Hata kopyalamadan geliyorsa: ISO tarafi `Some(true)`, bellek `Some(false)`.
+fn side_of(e: &anyhow::Error) -> Option<bool> {
+    e.chain().find_map(|c| match c.downcast_ref::<Side>()? {
+        Side::Source(_) => Some(true),
+        Side::Target(_) => Some(false),
+    })
+}
+
+/// Bellek yeniden erisilebilir olana kadar (en cok 30 sn) bekler.
+fn wait_for(dst: &Path) {
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    for _ in 0..27 {
+        if std::fs::read_dir(dst).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+/// Klasor agacini kopyalar. Biten dosyalar hatirlanir; ISO yeniden
+/// baglaninca kopyalama kaldigi yerden surer.
+struct Copy {
+    dst: PathBuf,
+    /// Kopyalanmayacak dosya (koke gore).
+    skip: Option<PathBuf>,
+    /// Bitmis dosyalar (koke gore).
+    done: std::collections::HashSet<PathBuf>,
+}
+
+impl Copy {
+    fn tree(&mut self, root: &Path, rel: &Path, progress: &mut Progress) -> Result<()> {
+        let dir = root.join(rel);
+        std::fs::create_dir_all(self.dst.join(rel)).map_err(Side::Target)?;
+        for entry in std::fs::read_dir(&dir).map_err(Side::Source)? {
+            let entry = entry.map_err(Side::Source)?;
+            let rel = rel.join(entry.file_name());
+            if entry.metadata().map_err(Side::Source)?.is_dir() {
+                self.tree(root, &rel, progress)?;
+            } else if self.skip.as_ref() != Some(&rel) && !self.done.contains(&rel) {
+                let from = root.join(&rel);
+                copy_file(&from, &self.dst.join(&rel), progress).with_context(|| {
+                    tr!("Kopyalanamadı: {}", "Could not copy: {}", rel.display())
+                })?;
+                self.done.insert(rel);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Kopyalama blogu. Bellekte yazma onbellegi kapali oldugundan buyuk bloklar
@@ -516,18 +623,35 @@ const CHUNK: usize = 8 << 20;
 ///   (FAT) yeniden yazmaz, kumeler bir kerede ve art arda ayrilir.
 /// - Buyuk dosyalarda okuma ayri bir is parcaciginda yapilir; ISO'dan okuma
 ///   ile bellege yazma ayni anda yurur.
+///
+/// Hata olursa ilerlemeden bu dosyanin sayilan kismi geri alinir.
 fn copy_file(from: &Path, to: &Path, progress: &mut Progress) -> Result<()> {
-    let mut input = std::fs::File::open(from)?;
-    let len = input.metadata()?.len();
-    let mut output = std::fs::File::create(to)?;
+    let mut counted = 0u64;
+    let res = copy_file_counted(from, to, progress, &mut counted);
+    if res.is_err() {
+        progress.done = progress.done.saturating_sub(counted);
+    }
+    res
+}
+
+fn copy_file_counted(
+    from: &Path,
+    to: &Path,
+    progress: &mut Progress,
+    counted: &mut u64,
+) -> Result<()> {
+    let mut input = std::fs::File::open(from).map_err(Side::Source)?;
+    let len = input.metadata().map_err(Side::Source)?.len();
+    let mut output = std::fs::File::create(to).map_err(Side::Target)?;
     if len > 0 {
-        output.set_len(len)?;
+        output.set_len(len).map_err(Side::Target)?;
     }
     if len <= CHUNK as u64 {
         let mut buf = Vec::with_capacity(len as usize);
-        input.read_to_end(&mut buf)?;
-        output.write_all(&buf)?;
+        input.read_to_end(&mut buf).map_err(Side::Source)?;
+        output.write_all(&buf).map_err(Side::Target)?;
         progress.add(buf.len() as u64);
+        *counted += buf.len() as u64;
     } else {
         let (tx, rx) = std::sync::mpsc::sync_channel::<std::io::Result<Vec<u8>>>(3);
         let reader = std::thread::spawn(move || loop {
@@ -560,20 +684,25 @@ fn copy_file(from: &Path, to: &Path, progress: &mut Progress) -> Result<()> {
         });
         let mut written = 0u64;
         for chunk in rx {
-            let chunk = chunk?;
-            output.write_all(&chunk)?;
+            let chunk = chunk.map_err(Side::Source)?;
+            output.write_all(&chunk).map_err(Side::Target)?;
             written += chunk.len() as u64;
             progress.add(chunk.len() as u64);
+            *counted += chunk.len() as u64;
         }
         let _ = reader.join();
         if written != len {
-            bail!(tr!(
-                "Dosya eksik okundu ({written} / {len} bayt).",
-                "The file was read incompletely ({written} / {len} bytes)."
-            ));
+            return Err(Side::Source(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                tr!(
+                    "dosya eksik okundu ({written} / {len} bayt)",
+                    "the file was read incompletely ({written} / {len} bytes)"
+                ),
+            ))
+            .into());
         }
     }
-    output.flush()?;
+    output.flush().map_err(Side::Target)?;
     Ok(())
 }
 
@@ -592,6 +721,16 @@ mod tests {
         assert_eq!(o.clean_label(), "Carl Windows 11 Kurulum");
         o.label = "!!!".into();
         assert_eq!(o.clean_label(), "CARL_WIN");
+    }
+
+    #[test]
+    fn copy_errors_tell_which_side_failed() {
+        let not_ready = || std::io::Error::from_raw_os_error(21);
+        let e = anyhow::Error::from(Side::Target(not_ready())).context("Kopyalanamadı: x");
+        assert_eq!(side_of(&e), Some(false));
+        let e = anyhow::Error::from(Side::Source(not_ready())).context("Kopyalanamadı: x");
+        assert_eq!(side_of(&e), Some(true));
+        assert_eq!(side_of(&anyhow!("başka")), None);
     }
 
     #[test]
