@@ -583,6 +583,11 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     );
 
     if let Err(e) = &result {
+        // Commit'ten sonraki hatalarda (ISO yazimi gibi) imaj zaten ayrilmistir;
+        // /Discard o zaman "Error: 50" verir.
+        if !work.mnt.join("Windows").exists() {
+            return result;
+        }
         util::warn(&tr!(
             "Hata olustu, mount discard ediliyor: {e:#}",
             "An error occurred, discarding the mount: {e:#}"

@@ -35,7 +35,15 @@ pub fn build_iso(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Path) -
             "Using oscdimg: {}",
             oscdimg.display()
         ));
-        build_with_oscdimg(&oscdimg, iso_root, out_iso, label)
+        // oscdimg yollari OEM kod sayfasiyla cevirir: "Masaüstü" -> "Masa³st³", Error 3.
+        // ASCII olmayan hedefe once ASCII bir gecici yola yaz, sonra tasi.
+        let staged = staging_path(out_iso, scratch);
+        let target = staged.as_deref().unwrap_or(out_iso);
+        build_with_oscdimg(&oscdimg, iso_root, target, label)?;
+        if let Some(tmp) = &staged {
+            move_file(tmp, out_iso)?;
+        }
+        Ok(())
     } else {
         util::step(t(
             "ISO, Windows'un kendi araciyla (IMAPI2) yaziliyor.",
@@ -43,6 +51,38 @@ pub fn build_iso(iso_root: &Path, out_iso: &Path, label: &str, scratch: &Path) -
         ));
         build_with_imapi2(iso_root, out_iso, label, scratch)
     }
+}
+
+/// Hedef yol ASCII degilse oscdimg icin ASCII bir gecici yol (calisma klasorunde) dondurur.
+fn staging_path(out_iso: &Path, scratch: &Path) -> Option<PathBuf> {
+    let ascii = |p: &Path| p.to_string_lossy().is_ascii();
+    if ascii(out_iso) || !ascii(scratch) {
+        return None;
+    }
+    Some(scratch.join("cwb-output.iso"))
+}
+
+/// Dosyayi tasir; farkli suruculerde kopyalayip siler.
+fn move_file(from: &Path, to: &Path) -> Result<()> {
+    let _ = std::fs::remove_file(to);
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    util::info(&tr!(
+        "ISO hedef klasore kopyalaniyor: {}",
+        "Copying the ISO to the target folder: {}",
+        to.display()
+    ));
+    let copied = std::fs::copy(from, to);
+    let _ = std::fs::remove_file(from);
+    copied.map_err(|e| {
+        anyhow!(tr!(
+            "ISO hedefe tasinamadi ({}): {e}",
+            "Could not move the ISO to its target ({}): {e}",
+            to.display()
+        ))
+    })?;
+    Ok(())
 }
 
 fn build_with_oscdimg(oscdimg: &Path, iso_root: &Path, out_iso: &Path, label: &str) -> Result<()> {
@@ -227,6 +267,33 @@ mod tests {
             }
         }
         found
+    }
+
+    #[test]
+    fn non_ascii_target_is_staged_in_scratch() {
+        let scratch = Path::new(r"C:\cwb-work\scratch");
+        let tr_out = Path::new(r"C:\Users\x\OneDrive\Masaüstü\a.iso");
+        assert_eq!(
+            staging_path(tr_out, scratch),
+            Some(scratch.join("cwb-output.iso"))
+        );
+        assert_eq!(staging_path(Path::new(r"C:\ISO\a.iso"), scratch), None);
+        assert_eq!(staging_path(tr_out, Path::new(r"C:\iş\scratch")), None);
+    }
+
+    #[test]
+    fn move_file_replaces_target() {
+        let dir = std::env::temp_dir().join(format!("cwb mv ü {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.iso"), dir.join("Masaüstü.iso"));
+        std::fs::write(&a, b"new").unwrap();
+        std::fs::write(&b, b"old").unwrap();
+        move_file(&a, &b).unwrap();
+        let got = std::fs::read(&b).unwrap();
+        let a_gone = !a.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, b"new");
+        assert!(a_gone);
     }
 
     /// Gercek Windows dosyalarindan ISO. CWB_TEST_ISO_ROOT: acilmis ISO klasoru,
