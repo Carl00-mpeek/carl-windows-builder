@@ -66,6 +66,9 @@ enum Cmd {
         /// Ayarlari degisecek kullanicinin SID'i (yonetici olarak yeniden acilista).
         #[arg(long, hide = true)]
         user: Option<String>,
+        /// Kurulu kopyayi kaldir (Ayarlar > Uygulamalar bunu calistirir).
+        #[arg(long, hide = true)]
+        uninstall: bool,
     },
     /// ISO/WIM icindeki edition listesini goster.
     Editions {
@@ -167,7 +170,7 @@ fn main() {
 fn real_main() -> Result<()> {
     // Argumansiz (cift tiklama): yardim yazip aninda kapanmak yerine arayuzu ac.
     if std::env::args_os().len() <= 1 {
-        // Yeni Windows'un masaustundeki kopya.
+        // Yeni Windows'ta kurulu kopya.
         if tools::is_tools_exe() {
             return tools::run(None);
         }
@@ -183,7 +186,8 @@ fn real_main() -> Result<()> {
 fn execute(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::Gui { handover } => gui::run(handover),
-        Cmd::Tools { user } => tools::run(user),
+        Cmd::Tools { uninstall, .. } if uninstall => tools::uninstall(),
+        Cmd::Tools { user, .. } => tools::run(user),
         Cmd::Editions { iso, wim, json } => cmd_editions(iso, wim, json),
         Cmd::Inspect { iso, wim, index } => cmd_inspect(iso, wim, index),
         Cmd::Updates {
@@ -528,6 +532,12 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     if cfg.islc && !dry_run {
         extras::download_islc(&cfg.work_dir)?;
     }
+    if cfg.powershell7 && !dry_run {
+        extras::download_powershell7(&cfg.work_dir)?;
+    }
+    if cfg.runtimes && !dry_run {
+        extras::download_runtimes(&cfg.work_dir)?;
+    }
     if cfg.carlui && cfg.carlui_setup.is_none() && !dry_run {
         cfg.carlui_setup = Some(extras::download_carlui(&cfg.work_dir)?);
     }
@@ -715,6 +725,10 @@ fn build_inner(
         // Applier (ve &mut hives borrow'u) burada biter.
         drop(applier);
 
+        if !dry_run && extras::delivery_later(cfg, tel_ids) && hives.service_exists("DoSvc") {
+            hives.set_service_start("DoSvc", 2)?;
+        }
+
         // --- CarlUI stage (mount hala acikken) ---
         if cfg.wants_carlui() {
             util::step(t(
@@ -774,8 +788,24 @@ fn build_inner(
                 );
                 report.add("power_plan", name, status, "");
             }
-            if cfg.islc {
-                report.add("islc", "ISLC", status, "");
+            for (on, id, name) in [
+                (cfg.islc, "islc", "ISLC"),
+                (
+                    cfg.startup_cleanup,
+                    "startup_cleanup",
+                    t("Acilis temizligi", "Startup cleanup"),
+                ),
+                (cfg.powershell7, "powershell7", "PowerShell 7"),
+                (cfg.runtimes, "runtimes", "Visual C++, DirectX"),
+                (
+                    cfg.drivers,
+                    "drivers",
+                    t("Surucu kurulumu", "Driver installation"),
+                ),
+            ] {
+                if on {
+                    report.add(id, name, status, "");
+                }
             }
         }
 
@@ -788,6 +818,9 @@ fn build_inner(
             ));
             if !dry_run {
                 extras::stage_shortcut(&s, &work.mnt)?;
+                if s.id == "desktop.tools" {
+                    extras::register_tools(&mut hives)?;
+                }
             }
             let status = if dry_run {
                 plan::Status::Planned

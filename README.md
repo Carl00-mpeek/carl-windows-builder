@@ -54,8 +54,11 @@ against GitHub, installs it and opens again. The installed version runs its inst
 - Adds the **CarlUI - Performance** power plan and turns it on at first sign-in
 - Downloads ISLC from Wagnardsoft, installs it at first sign-in, runs it at startup and sets it
   up for the RAM of the PC
+- Cleans old temporary files 30 seconds after each start of the new Windows, then exits
+- Adds PowerShell 7 and the Visual C++ 2005-2022 and DirectX June 2010 runtimes, installed at first sign-in
+- Finds missing drivers in the new Windows, see [Missing drivers](#missing-drivers)
 - Puts files on the new desktop when they are needed, see [Files on the new desktop](#files-on-the-new-desktop)
-- Adds **CarlUI Tools**, a settings app for the new Windows, see [CarlUI Tools](#carlui-tools)
+- Installs **CarlUI Tools**, a settings app for the new Windows, see [CarlUI Tools](#carlui-tools)
 - Sets up Windows automatically (`autounattend.xml`): edition, language, keyboard and region,
   local account, and optional skipping of the Windows 11 hardware check and the Microsoft
   account requirement
@@ -108,22 +111,41 @@ turn any item on or off.
 
 | | CarlUI Recommend | CarlUI Performance |
 |---|---|---|
-| Apps in the list, including Edge, the Store and Xbox | Removed | Removed |
+| Apps in the list, including Edge, the Store and Xbox | Removed | Removed, except WordPad, Paint, Windows Media Player and PowerShell ISE |
 | System apps in the list | Not installed, except face and fingerprint setup | Not installed, except face and fingerprint setup |
 | Windows Update | Off | Off |
-| Defender | On | Off |
+| Defender | On | Off, with the Security Center |
 | OneDrive | On | Off |
-| Telemetry, ads and suggestions | All items off | All items off |
+| Telemetry, ads and suggestions | All items off | Off, except the Recall and Edge items |
+| SmartScreen, memory integrity, hibernation, search index, location, Xbox and rarely used services | Unchanged | Off; Windows Update is locked |
+| Unneeded services such as DiagTrack, Update Orchestrator, Edge Update, Fax and Maps | Unchanged | Deleted; this cannot be undone |
+| File extensions such as .exe | Hidden, as in Windows | Shown |
+| Game, keyboard, taskbar and extra privacy settings | Only mouse acceleration off and GPU scheduling on | Applied, except GPU scheduling |
 | CarlUI, latest release | Added | Added |
 | CarlUI - Performance power plan and ISLC | Not added | Added |
+| Startup cleanup, PowerShell 7, Visual C++ and DirectX, missing drivers | Not added | Added |
 
-CarlUI, the power plan and ISLC are installed through the automatic setup options
+CarlUI, the performance options, programs and drivers are installed through the automatic setup options
 (`autounattend.xml`), so the presets turn those on. The Windows language is one
 that the ISO contains; the keyboard and region can be chosen separately. The Wi-Fi
 and online account pages of Windows setup are hidden.
 
 Without Windows Update the new Windows gets no security updates, and without Defender it has no
-virus protection.
+virus protection. The file on the desktop can turn both back on, but Windows Update in Settings
+does not work again after the Update Orchestrator service has been deleted.
+
+## Missing drivers
+
+With the `drivers` option, the new Windows looks for devices without a driver after the first
+sign-in, once it is online. An NVIDIA graphics card gets the latest driver from nvidia.com (about
+1 GB) and the NVIDIA Control Panel from the Microsoft Store. Every other device is looked up by its
+hardware ID in the Microsoft Update Catalog. Only files signed by NVIDIA or Microsoft are
+installed. Devices that already have a driver are not touched. Windows Update stays off.
+
+When nothing is missing any more, or after three tries, the task removes itself. The log is
+`C:\Windows\Setup\Files\cwb-drivers.log`. If Windows has no driver for the network card, there is
+no internet and nothing can be downloaded: install that driver yourself, the rest follows at the
+next start.
 
 ## Files on the new desktop
 
@@ -132,21 +154,25 @@ virus protection.
 | `Download a browser.bat` | Edge is removed | Downloads Firefox, Chrome, Brave, Opera, Opera GX or Vivaldi from its maker, checks the signature and starts the installer |
 | `Turn on Update and Defender.bat` | Windows Update or Defender is turned off | Turns them back on |
 | `Set up ISLC.bat` | ISLC is added | Restores the recommended ISLC settings for the RAM of the PC |
-| `CarlUI Tools.exe` | The Microsoft Store is removed, or you turn it on | See [CarlUI Tools](#carlui-tools) |
+| `CarlUI Tools` | The Microsoft Store is removed, or you turn it on | See [CarlUI Tools](#carlui-tools) |
 
 They use only tools that come with Windows; winget is not needed. No browser is included in the ISO.
 
 ## CarlUI Tools
 
-A copy of `cwb.exe` that opens as a settings app and needs administrator rights.
+A copy of `cwb.exe` that opens as a settings app and needs administrator rights. In the new Windows
+it is installed in `C:\Program Files\CarlUI Tools`, has a shortcut on the desktop and in the Start
+menu, and can be removed in Settings > Apps.
 
 | Page | What it does |
 |---|---|
 | Memory integrity | Turns memory integrity (HVCI) on and off. Riot Vanguard may ask for it. Also shows Secure Boot, TPM and virtualization. A restart is needed |
-| Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
+| Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, file extensions, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
 | Store apps | Searches the Microsoft Store and installs free apps without the Store: type a name or paste a Store link, then press Get. The Store itself can be found the same way |
 
 If Windows Update is off, it is turned on while Store apps are being installed and then off again.
+With CarlUI Performance the Store download service is off too: the first time, CarlUI Tools turns it
+on and asks you to restart the PC.
 
 ## Recommended ISLC settings
 
@@ -202,12 +228,16 @@ on this PC. Add `--lang en` or `--lang tr` to choose the output language.
 | `carlui_setup` | Path to your own `CarlUI-Setup.exe`, used instead of downloading. Needs `unattend` |
 | `power_plan` | Add the CarlUI - Performance power plan. Needs `unattend` |
 | `islc` | Download and add ISLC. Needs `unattend` |
-| `tools` | Put CarlUI Tools on the new desktop. Always added when the Store is removed |
+| `startup_cleanup` | Delete old temporary files 30 seconds after each start. Needs `unattend` |
+| `powershell7` | Download and add PowerShell 7. Needs `unattend` |
+| `runtimes` | Download and add Visual C++ 2005-2022 and DirectX June 2010. Needs `unattend` |
+| `drivers` | Find and install missing drivers in the new Windows. Needs `unattend` |
+| `tools` | Install CarlUI Tools in the new Windows. Always added when the Store is removed |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |
 
-In `build.json` the presets cover apps and system items only; set `carlui`, `power_plan`, `islc`
-and `unattend` yourself, with `unattend.locale` matching the ISO.
+In `build.json` the presets cover apps and system items only; set `carlui`, `power_plan`, `islc`,
+`startup_cleanup`, `powershell7`, `runtimes`, `drivers` and `unattend` yourself, with `unattend.locale` matching the ISO.
 `unattend.region` (optional, such as `tr-TR`) sets a different keyboard and region.
 
 ## Limitations

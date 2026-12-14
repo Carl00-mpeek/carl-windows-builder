@@ -1910,7 +1910,6 @@
         "appx.photos",
         "appx.camera",
         "appx.screensketch",
-        "appx.paint",
         "appx.notepad",
         "appx.terminal",
         "sysapp.suggestions",
@@ -1925,17 +1924,12 @@
         "sysapp.barcode",
         "sysapp.egpu",
         "sysapp.dialogs",
-        "cap.wordpad",
         "cap.quickassist",
         "cap.stepsrecorder",
-        "cap.wmp",
         "cap.ie",
         "cap.mathrecognizer",
         "cap.faxscan",
-        "cap.powershellise",
-        "cap.mspaint",
-        "feat.smb1",
-        "feat.powershellv2"
+        "feat.smb1"
       ]
     }
   ]

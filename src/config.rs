@@ -96,6 +96,18 @@ pub struct BuildConfig {
     /// ISLC'yi indirip imaja ekle; ilk acilista kurulur ve RAM'e gore ayarlanir.
     #[serde(default)]
     pub islc: bool,
+    /// Her acilista 30 saniye sonra eski gecici dosyalari silen gorev.
+    #[serde(default)]
+    pub startup_cleanup: bool,
+    /// PowerShell 7'nin son surumunu indirip imaja ekle; ilk acilista kurulur.
+    #[serde(default)]
+    pub powershell7: bool,
+    /// Visual C++ 2005-2022 ve DirectX (2010) calisma kitapliklarini ekle.
+    #[serde(default)]
+    pub runtimes: bool,
+    /// Eksik suruculeri (ve NVIDIA Denetim Masasi'ni) yeni Windows'ta indirip kur.
+    #[serde(default)]
+    pub drivers: bool,
     /// CarlUI Tools'u masaustune koy. Store kaldirilinca bu kapaliyken de konur.
     #[serde(default)]
     pub tools: bool,
@@ -150,6 +162,10 @@ impl BuildConfig {
             carlui_wallpaper: false,
             power_plan: false,
             islc: false,
+            startup_cleanup: false,
+            powershell7: false,
+            runtimes: false,
+            drivers: false,
             tools: false,
             cleanup_resetbase: true,
             recompress: Some("max".to_string()),

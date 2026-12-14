@@ -53,8 +53,11 @@ taşınabilir sürümde dosyalar yerinde değişir.
 - **CarlUI - Performance** güç planını ekler ve ilk açılışta etkinleştirir
 - ISLC'yi Wagnardsoft'tan indirir, ilk açılışta kurar, başlangıçta çalıştırır ve bilgisayarın
   RAM'ine göre ayarlar
+- Yeni Windows her açıldıktan 30 saniye sonra eski geçici dosyaları temizler ve kapanır
+- PowerShell 7 ile Visual C++ 2005-2022 ve DirectX Haziran 2010 kitaplıklarını ekler, ilk açılışta kurar
+- Yeni Windows'ta eksik sürücüleri bulup kurar, bkz. [Eksik sürücüler](#eksik-sürücüler)
 - Gerektiğinde yeni masaüstüne dosya koyar, bkz. [Yeni masaüstündeki dosyalar](#yeni-masaüstündeki-dosyalar)
-- Yeni Windows için bir ayar uygulaması olan **CarlUI Tools**'u ekler, bkz. [CarlUI Tools](#carlui-tools)
+- Yeni Windows için bir ayar uygulaması olan **CarlUI Tools**'u kurar, bkz. [CarlUI Tools](#carlui-tools)
 - Windows'u otomatik kurar (`autounattend.xml`): sürüm, dil, klavye ve bölge, yerel hesap,
   isteğe bağlı olarak Windows 11 donanım kontrolünü ve Microsoft hesabı zorunluluğunu atlama
 - İmajı temizler ve yeniden sıkıştırır
@@ -105,21 +108,39 @@ sonra istediğiniz öğeyi açıp kapatın.
 
 | | CarlUI Recommend | CarlUI Performance |
 |---|---|---|
-| Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | Kaldırılır |
+| Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | WordPad, Paint, Windows Media Player ve PowerShell ISE dışında kaldırılır |
 | Listedeki sistem uygulamaları | Yüz ve parmak izi kurulumu dışında kurulmaz | Yüz ve parmak izi kurulumu dışında kurulmaz |
 | Windows Update | Kapalı | Kapalı |
-| Defender | Açık | Kapalı |
+| Defender | Açık | Güvenlik Merkezi ile birlikte kapalı |
 | OneDrive | Açık | Kapalı |
-| Telemetri, reklam ve öneriler | Hepsi kapalı | Hepsi kapalı |
+| Telemetri, reklam ve öneriler | Hepsi kapalı | Recall ve Edge öğeleri dışında kapalı |
+| SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler | Değişmez | Kapalı; Windows Update kilitlenir |
+| DiagTrack, Update Orchestrator, Edge Update, Faks ve Haritalar gibi gereksiz servisler | Değişmez | Silinir; geri alınamaz |
+| .exe gibi dosya uzantıları | Windows'taki gibi gizli | Görünür |
+| Oyun, klavye, görev çubuğu ve ek gizlilik ayarları | Yalnızca fare ivmesi kapalı, GPU zamanlaması açık | GPU zamanlaması dışında uygulanır |
 | CarlUI'nin son sürümü | Eklenir | Eklenir |
 | CarlUI - Performance güç planı ve ISLC | Eklenmez | Eklenir |
+| Açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücüler | Eklenmez | Eklenir |
 
-CarlUI, güç planı ve ISLC otomatik kurulum ayarlarıyla (`autounattend.xml`) kurulur; bu yüzden
+CarlUI, performans seçenekleri, programlar ve sürücüler otomatik kurulum ayarlarıyla (`autounattend.xml`) kurulur; bu yüzden
 hazır seçenekler bu ayarları açar. Windows dili ISO'nun içindeki dillerden seçilir, klavye
 ve bölge ayrıca seçilebilir. Windows kurulumunun Wi-Fi ve çevrimiçi hesap sayfaları gizlenir.
 
 Windows Update kapalıyken yeni Windows güvenlik güncellemesi almaz, Defender kapalıyken virüs
-koruması olmaz.
+koruması olmaz. Masaüstündeki dosya ikisini de geri açar; ama Update Orchestrator servisi silindiği
+için Ayarlar'daki Windows Update sayfası bir daha çalışmaz.
+
+## Eksik sürücüler
+
+`drivers` seçeneğiyle yeni Windows, ilk açılıştan sonra internete bağlanınca sürücüsü olmayan
+aygıtları arar. NVIDIA ekran kartına nvidia.com'dan son sürücü (yaklaşık 1 GB), Microsoft Store'dan
+da NVIDIA Denetim Masası kurulur. Diğer aygıtlar donanım kimliğiyle Microsoft Update Kataloğu'nda
+aranır. Yalnızca NVIDIA ya da Microsoft imzalı dosyalar kurulur. Sürücüsü
+olan aygıtlara dokunulmaz. Windows Update kapalı kalır.
+
+Eksik kalmayınca ya da üç denemeden sonra görev kendini kaldırır. Günlüğü
+`C:\Windows\Setup\Files\cwb-drivers.log` dosyasıdır. Windows'ta ağ kartının sürücüsü yoksa internet
+olmaz ve bir şey indirilemez: o sürücüyü kendiniz kurun, kalanı sonraki açılışta kurulur.
 
 ## Yeni masaüstündeki dosyalar
 
@@ -128,21 +149,25 @@ koruması olmaz.
 | `Tarayıcı indir.bat` | Edge kaldırılınca | Firefox, Chrome, Brave, Opera, Opera GX ya da Vivaldi'yi üreticisinden indirir, imzasını denetler ve kurulumu başlatır |
 | `Update ve Defender'ı aç.bat` | Windows Update ya da Defender kapatılınca | Bunları geri açar |
 | `ISLC ayarlarını yap.bat` | ISLC eklenince | Önerilen ISLC ayarlarını bilgisayarın RAM'ine göre yeniden yapar |
-| `CarlUI Tools.exe` | Microsoft Store kaldırılınca ya da siz açınca | Bkz. [CarlUI Tools](#carlui-tools) |
+| `CarlUI Tools` | Microsoft Store kaldırılınca ya da siz açınca | Bkz. [CarlUI Tools](#carlui-tools) |
 
 Yalnızca Windows'la gelen araçları kullanırlar, winget gerekmez. ISO'ya tarayıcı konmaz.
 
 ## CarlUI Tools
 
-`cwb.exe`nin ayar uygulaması olarak açılan bir kopyasıdır, yönetici izni ister.
+`cwb.exe`nin ayar uygulaması olarak açılan bir kopyasıdır, yönetici izni ister. Yeni Windows'ta
+`C:\Program Files\CarlUI Tools` klasörüne kurulu gelir; kısayolu masaüstünde ve Başlat
+menüsündedir, Ayarlar > Uygulamalar'dan kaldırılabilir.
 
 | Sayfa | Ne yapar |
 |---|---|
 | Bellek bütünlüğü | Bellek bütünlüğünü (HVCI) açıp kapatır. Riot Vanguard isteyebilir. Secure Boot, TPM ve sanallaştırma durumunu da gösterir. Yeniden başlatmak gerekir |
-| Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
+| Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, dosya uzantıları, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
 | Store uygulamaları | Microsoft Store'da arayıp ücretsiz uygulamaları Store olmadan kurar: adını yazın ya da Store bağlantısını yapıştırın, sonra Yükle'ye basın. Store'un kendisi de böyle bulunur |
 
 Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
+CarlUI Performance'ta Store'un indirme servisi de kapalıdır: CarlUI Tools ilk seferde onu açar ve
+bilgisayarı yeniden başlatmanızı ister.
 
 ## Önerilen ISLC ayarları
 
@@ -198,12 +223,16 @@ bu bilgisayarda açar. Çıktı dilini `--lang tr` ya da `--lang en` ile seçebi
 | `carlui_setup` | İndirmek yerine kullanılacak kendi `CarlUI-Setup.exe` dosyanızın yolu. `unattend` gerekir |
 | `power_plan` | CarlUI - Performance güç planını ekler. `unattend` gerekir |
 | `islc` | ISLC'yi indirip ekler. `unattend` gerekir |
-| `tools` | CarlUI Tools'u yeni masaüstüne koyar. Store kaldırılınca her zaman eklenir |
+| `startup_cleanup` | Her açılıştan 30 saniye sonra eski geçici dosyaları siler. `unattend` gerekir |
+| `powershell7` | PowerShell 7'yi indirip ekler. `unattend` gerekir |
+| `runtimes` | Visual C++ 2005-2022 ve DirectX Haziran 2010'u indirip ekler. `unattend` gerekir |
+| `drivers` | Yeni Windows'ta eksik sürücüleri bulup kurar. `unattend` gerekir |
+| `tools` | CarlUI Tools'u yeni Windows'a kurar. Store kaldırılınca her zaman eklenir |
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
 | `unattend` | `autounattend.xml` seçenekleri |
 
 `build.json` içinde hazır seçenekler yalnızca uygulama ve sistem öğelerini kapsar; `carlui`,
-`power_plan`, `islc` ve `unattend` alanlarını ayrıca ayarlayın. `unattend.locale` ISO'nun diliyle
+`power_plan`, `islc`, `startup_cleanup`, `powershell7`, `runtimes`, `drivers` ve `unattend` alanlarını ayrıca ayarlayın. `unattend.locale` ISO'nun diliyle
 aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farklı bir klavye ve bölge ayarlar.
 
 ## Sınırlamalar

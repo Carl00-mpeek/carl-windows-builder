@@ -331,10 +331,26 @@ mod tests {
         // Defteri de metin dosyalari acilabilsin diye.
         let mut wanted = all(&apps);
         wanted.retain(|i| i != "sysapp.hello" && i != "cap.notepad");
-        for id in ["carlui-recommend", "carlui-performance"] {
-            assert_eq!(select(&apps, id), wanted);
-        }
-        assert_eq!(select(&tel, "carlui-performance"), all(&tel));
+        assert_eq!(select(&apps, "carlui-recommend"), wanted);
+        // Performance klasik Windows programlarina dokunmaz.
+        wanted.retain(|i| {
+            ![
+                "appx.paint",
+                "cap.wordpad",
+                "cap.wmp",
+                "cap.powershellise",
+                "cap.mspaint",
+                "feat.powershellv2",
+            ]
+            .contains(&i.as_str())
+        });
+        assert_eq!(select(&apps, "carlui-performance"), wanted);
+        // Bunlar yalnizca Recommend'de var.
+        let mut performance = all(&tel);
+        performance.retain(|i| {
+            !["perf.gpuscheduling", "tel.recall", "tel.extra", "tel.edge"].contains(&i.as_str())
+        });
+        assert_eq!(select(&tel, "carlui-performance"), performance);
         let recommend = select(&tel, "carlui-recommend");
         assert!(recommend.iter().any(|i| i == "sys.windowsupdate"));
         assert!(!recommend.iter().any(|i| i == "sys.defender"));

@@ -6,8 +6,8 @@ param([switch]$Update, [switch]$Defender)
 $services = 'HKLM:\SYSTEM\CurrentControlSet\Services'
 $policies = 'HKLM:\SOFTWARE\Policies\Microsoft'
 # Start values of an unchanged Windows.
-$updateStart = [ordered]@{ wuauserv = 3; UsoSvc = 2; WaaSMedicSvc = 3 }
-$defenderStart = [ordered]@{ WinDefend = 2; MDCoreSvc = 2; WdNisSvc = 3; WdNisDrv = 3; WdFilter = 0; Sense = 3 }
+$updateStart = [ordered]@{ wuauserv = 3; UsoSvc = 2; WaaSMedicSvc = 3; DoSvc = 2 }
+$defenderStart = [ordered]@{ WinDefend = 2; MDCoreSvc = 2; WdNisSvc = 3; WdNisDrv = 3; WdFilter = 0; Sense = 3; WdBoot = 0; SecurityHealthService = 3; wscsvc = 2 }
 
 function Set-Start($values) {
     foreach ($name in $values.Keys) {
@@ -20,13 +20,19 @@ function Set-Start($values) {
 if ($Update -or $Defender) {
     if ($Update) {
         Set-Start $updateStart
-        Remove-ItemProperty "$policies\Windows\WindowsUpdate\AU" NoAutoUpdate -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows\WindowsUpdate\AU" NoAutoUpdate, UseWUServer -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows\WindowsUpdate" DisableWindowsUpdateAccess, DoNotConnectToWindowsUpdateInternetLocations, WUServer, WUStatusServer -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows\DriverSearching" SearchOrderConfig -ErrorAction SilentlyContinue
+        Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching' SearchOrderConfig 1 -Type DWord
+        Remove-ItemProperty "$policies\MRT" DontOfferThroughWUAU -ErrorAction SilentlyContinue
         Remove-ItemProperty "$policies\Windows Defender\Signature Updates" FallbackOrder -ErrorAction SilentlyContinue
     }
     if ($Defender) {
         Set-Start $defenderStart
         Remove-ItemProperty "$policies\Windows Defender" DisableAntiSpyware -ErrorAction SilentlyContinue
         Remove-ItemProperty "$policies\Windows Defender\Real-Time Protection" DisableRealtimeMonitoring -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows Defender\Spynet" SpynetReporting, SubmitSamplesConsent -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows\System" EnableSmartScreen -ErrorAction SilentlyContinue
     }
     exit
 }
@@ -74,5 +80,9 @@ if ($off) {
 }
 else {
     Write-Host (T 'Acildi. Bilgisayari yeniden baslatin.' 'Turned on. Restart the PC.') -ForegroundColor Green
+    if ($choice -match 'Update' -and -not (Test-Path "$services\UsoSvc")) {
+        Write-Host (T "Bu ISO'da guncelleme arayan servis silinmis: Ayarlar guncelleme bulamaz, ama Store ve Windows bilesenleri kurulabilir." `
+            'The service that looks for updates was deleted from this ISO: Settings finds no updates, but Store apps and Windows components can be installed.') -ForegroundColor Yellow
+    }
 }
 [void](Read-Host (T 'Kapatmak icin Enter' 'Press Enter to close'))

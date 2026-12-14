@@ -181,6 +181,22 @@
           "name": "DisableRealtimeMonitoring",
           "kind": "DWORD",
           "value": 1
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows Defender\\Spynet",
+          "name": "SpynetReporting",
+          "kind": "DWORD",
+          "value": 0
+        },
+        {
+          "type": "reg_set",
+          "hive": "SOFTWARE",
+          "key": "Policies\\Microsoft\\Windows Defender\\Spynet",
+          "name": "SubmitSamplesConsent",
+          "kind": "DWORD",
+          "value": 2
         }
       ],
       "removeActions": [
@@ -233,6 +249,35 @@
           "path": "Program Files (x86)\\Windows Defender"
         }
       ]
+    },
+    {
+      "id": "sys.securitycenter",
+      "name": "Windows Güvenliği servisleri",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Güvenlik Merkezi, Windows Güvenliği ve Defender'ın açılış sürücüsü kapatılır. Yalnızca Defender da kapatılacaksa anlamlıdır. Güvenlik duvarı çalışmaya devam eder. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
+      "breaksIfRemoved": [
+        "virüs koruması ya da güvenlik duvarı kapalıyken gelen uyarılar",
+        "Windows Güvenliği penceresindeki durum bilgisi",
+        "açılış sırasında zararlı sürücü denetimi"
+      ],
+      "en": {
+        "name": "Windows Security services",
+        "category": "System programs",
+        "description": "The Security Center, Windows Security and the early startup driver of Defender are turned off. This only makes sense when Defender is turned off too. The firewall keeps working. The \"Turn on Update and Defender\" file on the desktop turns them back on together with Defender.",
+        "breaksIfRemoved": [
+          "warnings when virus protection or the firewall is off",
+          "the status shown in the Windows Security window",
+          "the check for malicious drivers during startup"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "SecurityHealthService", "start": 4 },
+        { "type": "service_set", "service": "wscsvc", "start": 4 },
+        { "type": "service_set", "service": "WdBoot", "start": 4 }
+      ],
+      "reversible": true
     },
     {
       "id": "sys.onedrive",
@@ -455,14 +500,6 @@
           "type": "service_set",
           "service": "DiagTrack",
           "start": 4
-        },
-        {
-          "type": "reg_set",
-          "hive": "SYSTEM",
-          "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener",
-          "name": "Start",
-          "kind": "DWORD",
-          "value": 0
         }
       ],
       "reversible": true,
@@ -474,11 +511,11 @@
       "category": "Telemetri",
       "risk": "low",
       "defaultSelected": true,
-      "description": "Şirketlerin cihaz yönetimi (Intune/MDM) iletilerini taşır. Ev kullanıcısının ihtiyacı yoktur. Silinmesi Windows'un sysprep aracını bozduğu için yalnızca kapatılabilir.",
+      "description": "Şirketlerin cihaz yönetimi (Intune/MDM) iletilerini taşır. Ev kullanıcısının ihtiyacı yoktur.",
       "en": {
         "name": "WAP push service",
         "category": "Telemetry",
-        "description": "Carries device management messages for companies (Intune/MDM). Home users do not need it. It can only be turned off, because deleting it breaks the Windows sysprep tool."
+        "description": "Carries device management messages for companies (Intune/MDM). Home users do not need it."
       },
       "actions": [
         {
@@ -799,14 +836,6 @@
       "actions": [
         {
           "type": "reg_set",
-          "hive": "SOFTWARE",
-          "key": "Policies\\Microsoft\\Windows\\CloudContent",
-          "name": "DisableTailoredExperiencesWithDiagnosticData",
-          "kind": "DWORD",
-          "value": 1
-        },
-        {
-          "type": "reg_set",
           "hive": "NTUSER",
           "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
           "name": "TailoredExperiencesWithDiagnosticDataEnabled",
@@ -1004,22 +1033,6 @@
           "type": "reg_set",
           "hive": "NTUSER",
           "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-          "name": "Start_IrisRecommendations",
-          "kind": "DWORD",
-          "value": 0
-        },
-        {
-          "type": "reg_set",
-          "hive": "NTUSER",
-          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-          "name": "Start_AccountNotifications",
-          "kind": "DWORD",
-          "value": 0
-        },
-        {
-          "type": "reg_set",
-          "hive": "NTUSER",
-          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
           "name": "ShowSyncProviderNotifications",
           "kind": "DWORD",
           "value": 0
@@ -1083,6 +1096,26 @@
       ]
     },
     {
+      "id": "tel.extra",
+      "name": "Ek telemetri ve öneri ayarları",
+      "category": "Gizlilik",
+      "risk": "safe",
+      "defaultSelected": true,
+      "description": "Açılışta tutulan telemetri kaydı, tanılama verisine dayalı önerilerin bütün kullanıcılara kapatılması ve Windows 11 Başlat menüsündeki öneri ve hesap bildirimleri.",
+      "en": {
+        "name": "Extra telemetry and suggestion settings",
+        "category": "Privacy",
+        "description": "The telemetry log kept during startup, turning off suggestions based on diagnostic data for all users, and the suggestions and account notices in the Windows 11 Start menu."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableTailoredExperiencesWithDiagnosticData", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_IrisRecommendations", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_AccountNotifications", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
       "id": "tel.edge",
       "name": "Edge tanılama verisi",
       "category": "Gizlilik",
@@ -1123,21 +1156,568 @@
     },
     {
       "id": "perf.gaming",
-      "name": "Fare ivmesi kapalı, GPU zamanlaması açık",
+      "name": "Fare ivmesi kapalı",
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Fare ivmesi (\"İşaretçi hassasiyetini artır\") kapatılır: imleç, fareyi ne kadar hızlı oynattığınıza bakmadan aynı mesafeyi gider. Donanım hızlandırmalı GPU zamanlaması açılır; ekran kartı ve sürücüsü desteklemiyorsa etkisi olmaz. İkisi de CarlUI Tools'tan değiştirilebilir.",
+      "description": "Fare ivmesi (\"İşaretçi hassasiyetini artır\") kapatılır: imleç, fareyi ne kadar hızlı oynattığınıza bakmadan aynı mesafeyi gider. CarlUI Tools'tan değiştirilebilir.",
       "en": {
-        "name": "Mouse acceleration off, GPU scheduling on",
+        "name": "Mouse acceleration off",
         "category": "Performance",
-        "description": "Mouse acceleration (\"Enhance pointer precision\") is turned off, so the pointer moves the same distance no matter how fast you move the mouse. Hardware-accelerated GPU scheduling is turned on; it has no effect if the graphics card and its driver do not support it. Both can be changed in CarlUI Tools."
+        "description": "Mouse acceleration (\"Enhance pointer precision\") is turned off, so the pointer moves the same distance no matter how fast you move the mouse. It can be changed in CarlUI Tools."
       },
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseSpeed", "kind": "SZ", "value": "0" },
         { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseThreshold1", "kind": "SZ", "value": "0" },
-        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseThreshold2", "kind": "SZ", "value": "0" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseThreshold2", "kind": "SZ", "value": "0" }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.gpuscheduling",
+      "name": "GPU zamanlaması açık",
+      "category": "Performans",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Donanım hızlandırmalı GPU zamanlaması açılır; ekran kartı ve sürücüsü desteklemiyorsa etkisi olmaz. CarlUI Tools'tan değiştirilebilir.",
+      "en": {
+        "name": "GPU scheduling on",
+        "category": "Performance",
+        "description": "Hardware-accelerated GPU scheduling is turned on; it has no effect if the graphics card and its driver do not support it. It can be changed in CarlUI Tools."
+      },
+      "actions": [
         { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\GraphicsDrivers", "name": "HwSchMode", "kind": "DWORD", "value": 2 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.scheduler",
+      "name": "Öndeki programa ve oyunlara öncelik",
+      "category": "Performans",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Öndeki program işlemciden daha büyük pay alır, oyunlar yüksek öncelikle çalışır ve medya oynarken uygulanan ağ kısıtlaması kalkar. Arka plandaki programların güç için yavaşlatılması, dosyaların son erişim zamanının yazılması ve başlangıç programlarının bekletilmesi kapatılır.",
+      "en": {
+        "name": "Priority for the active program and games",
+        "category": "Performance",
+        "description": "The program in front gets a bigger share of the processor, games run at high priority, and the network limit applied during media playback is lifted. Slowing background programs down to save power, writing the last access time of files and delaying startup programs are turned off."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\PriorityControl", "name": "Win32PrioritySeparation", "kind": "DWORD", "value": 38 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\FileSystem", "name": "NtfsDisableLastAccessUpdate", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "NetworkThrottlingIndex", "kind": "DWORD", "value": 4294967295 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "SystemResponsiveness", "kind": "DWORD", "value": 10 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "GPU Priority", "kind": "DWORD", "value": 8 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "Priority", "kind": "DWORD", "value": 6 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "Scheduling Category", "kind": "SZ", "value": "High" },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "SFIO Priority", "kind": "SZ", "value": "High" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "name": "StartupDelayInMSec", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.gamemode",
+      "name": "Oyun Modu açık, oyun kaydı kapalı",
+      "category": "Performans",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Oyun Modu açılır. Windows'un oyun kaydı ve ekran yakalama özelliği politikayla kapatılır, Oyun Çubuğu'nun karşılama penceresi ve oyun kumandası düğmesiyle açılması da kapanır.",
+      "breaksIfRemoved": [
+        "Oyun Çubuğu ile kayıt (CarlUI Tools'taki oyun kaydı ayarı da etkisiz kalır)"
+      ],
+      "en": {
+        "name": "Game Mode on, game recording off",
+        "category": "Performance",
+        "description": "Game Mode is turned on. The game recording and capture feature of Windows is turned off by policy, along with the Game Bar welcome window and opening it with the controller button.",
+        "breaksIfRemoved": [
+          "recording with the Game Bar (the game recording setting in CarlUI Tools has no effect either)"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\GameBar", "name": "ShowStartupPanel", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\GameBar", "name": "UseNexusForGameBarEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\GameDVR", "name": "AllowGameDVR", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.hibernate",
+      "name": "Hazırda bekletme",
+      "category": "Performans",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Hazırda bekletme kapatılır, diskte RAM'e göre büyüyen hiberfil.sys dosyası oluşmaz. Hızlı başlatma da buna bağlı olduğu için çalışmaz. Geri açmak için yönetici olarak: powercfg /hibernate on",
+      "breaksIfRemoved": [
+        "hazırda bekletme ve hızlı başlatma",
+        "dizüstünde pil biterken açık işlerin diske kaydedilmesi"
+      ],
+      "en": {
+        "name": "Hibernation",
+        "category": "Performance",
+        "description": "Hibernation is turned off, so the hiberfil.sys file, which grows with the amount of RAM, is not created. Fast startup depends on it and stops working too. To turn it back on, run as administrator: powercfg /hibernate on",
+        "breaksIfRemoved": [
+          "hibernation and fast startup",
+          "saving open work to disk when a laptop battery runs out"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\Power", "name": "HibernateEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\Power", "name": "HiberFileSizePercent", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.vbs",
+      "name": "Sanallaştırma tabanlı güvenlik ve bellek bütünlüğü",
+      "category": "Performans",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Windows çekirdeğini sanal makineyle ayrı tutan koruma kapatılır. Oyunlarda biraz hız kazandırır, karşılığında zararlı sürücülere karşı koruma azalır. Bazı oyunların hile koruması bunun açık olmasını ister.",
+      "breaksIfRemoved": [
+        "zararlı sürücülere karşı bellek bütünlüğü koruması",
+        "bunu zorunlu tutan oyunlar"
+      ],
+      "en": {
+        "name": "Virtualization-based security and memory integrity",
+        "category": "Performance",
+        "description": "The protection that isolates the Windows kernel with a virtual machine is turned off. Games get slightly faster, in exchange for less protection against malicious drivers. The anti-cheat of some games requires it to be on.",
+        "breaksIfRemoved": [
+          "memory integrity protection against malicious drivers",
+          "games that require it"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DeviceGuard", "name": "EnableVirtualizationBasedSecurity", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\DeviceGuard", "name": "EnableVirtualizationBasedSecurity", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "name": "Enabled", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.background",
+      "name": "Arka plan uygulamaları",
+      "category": "Performans",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Store uygulamalarının siz açmadan arka planda çalışması kapatılır.",
+      "breaksIfRemoved": [
+        "kapalıyken bildirim gönderen Store uygulamaları"
+      ],
+      "en": {
+        "name": "Background apps",
+        "category": "Performance",
+        "description": "Store apps no longer run in the background without you opening them.",
+        "breaksIfRemoved": [
+          "Store apps that send notifications while closed"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "name": "GlobalUserDisabled", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "BackgroundAppGlobalToggle", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.searchindex",
+      "name": "Arama dizini",
+      "category": "Performans",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Dosyaları arka planda tarayıp dizine ekleyen Windows Search servisi kapatılır.",
+      "breaksIfRemoved": [
+        "Başlat'tan dosya arama; Dosya Gezgini'nde arama yavaşlar",
+        "Outlook'ta hızlı arama"
+      ],
+      "en": {
+        "name": "Search index",
+        "category": "Performance",
+        "description": "The Windows Search service, which scans files in the background and indexes them, is turned off.",
+        "breaksIfRemoved": [
+          "searching for files from Start; searching in File Explorer gets slower",
+          "fast search in Outlook"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "WSearch", "start": 4 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.services",
+      "name": "Az kullanılan servisler",
+      "category": "Performans",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Telefon, cüzdan, NFC, faks, aile denetimi, mağaza tanıtım modu, Insider, medya paylaşımı, kişi ve takvim eşitleme, cihazlar arası paylaşım gibi servisler kapatılır.",
+      "breaksIfRemoved": [
+        "Posta, Takvim ve Kişiler eşitlemesi",
+        "Yakın paylaşım, cihazlar arası pano ve gece ışığı",
+        "aile denetimi, NFC ve faks"
+      ],
+      "en": {
+        "name": "Rarely used services",
+        "category": "Performance",
+        "description": "Services such as phone, wallet, NFC, fax, parental controls, store demo mode, Insider, media sharing, contact and calendar sync and sharing across devices are turned off.",
+        "breaksIfRemoved": [
+          "Mail, Calendar and People sync",
+          "Nearby sharing, clipboard across devices and night light",
+          "parental controls, NFC and fax"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "AJRouter", "start": 4 },
+        { "type": "service_set", "service": "CDPSvc", "start": 4 },
+        { "type": "service_set", "service": "CDPUserSvc", "start": 4 },
+        { "type": "service_set", "service": "Fax", "start": 4 },
+        { "type": "service_set", "service": "MessagingService", "start": 4 },
+        { "type": "service_set", "service": "OneSyncSvc", "start": 4 },
+        { "type": "service_set", "service": "PhoneSvc", "start": 4 },
+        { "type": "service_set", "service": "PimIndexMaintenanceSvc", "start": 4 },
+        { "type": "service_set", "service": "RetailDemo", "start": 4 },
+        { "type": "service_set", "service": "SEMgrSvc", "start": 4 },
+        { "type": "service_set", "service": "TrkWks", "start": 4 },
+        { "type": "service_set", "service": "UCPD", "start": 4 },
+        { "type": "service_set", "service": "UnistoreSvc", "start": 4 },
+        { "type": "service_set", "service": "UserDataSvc", "start": 4 },
+        { "type": "service_set", "service": "WalletService", "start": 4 },
+        { "type": "service_set", "service": "wisvc", "start": 4 },
+        { "type": "service_set", "service": "WMPNetworkSvc", "start": 4 },
+        { "type": "service_set", "service": "WpcMonSvc", "start": 4 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.xboxservices",
+      "name": "Xbox servisleri",
+      "category": "Performans",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Xbox oturumu, bulut kaydı, çevrimiçi oyun ve Xbox aksesuar servisleri kapatılır.",
+      "breaksIfRemoved": [
+        "Xbox hesabıyla açılan oyunlar ve Game Pass",
+        "bazı Xbox kumandalarının ek özellikleri"
+      ],
+      "en": {
+        "name": "Xbox services",
+        "category": "Performance",
+        "description": "The Xbox sign-in, cloud save, online play and Xbox accessory services are turned off.",
+        "breaksIfRemoved": [
+          "games that sign in with an Xbox account, and Game Pass",
+          "extra features of some Xbox controllers"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "XblAuthManager", "start": 4 },
+        { "type": "service_set", "service": "XblGameSave", "start": 4 },
+        { "type": "service_set", "service": "XboxGipSvc", "start": 4 },
+        { "type": "service_set", "service": "XboxNetApiSvc", "start": 4 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.diagnostics",
+      "name": "Tanılama ve uyumluluk servisleri",
+      "category": "Performans",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Windows'un sorun giderme, program uyumluluğu yardımcısı ve disk tanılama servisleriyle görevleri kapatılır.",
+      "breaksIfRemoved": [
+        "Windows'un sorun gidericileri",
+        "eski programlar için uyumluluk önerileri",
+        "Ayarlar'daki veri kullanımı"
+      ],
+      "en": {
+        "name": "Diagnostics and compatibility services",
+        "category": "Performance",
+        "description": "The Windows services and tasks for troubleshooting, the program compatibility assistant and disk diagnostics are turned off.",
+        "breaksIfRemoved": [
+          "the Windows troubleshooters",
+          "compatibility suggestions for old programs",
+          "data usage in Settings"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "DPS", "start": 4 },
+        { "type": "service_set", "service": "WdiServiceHost", "start": 4 },
+        { "type": "service_set", "service": "WdiSystemHost", "start": 4 },
+        { "type": "service_set", "service": "PcaSvc", "start": 4 },
+        { "type": "service_set", "service": "diagsvc", "start": 4 },
+        { "type": "service_set", "service": "diagnosticshub.standardcollector.service", "start": 4 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "DisablePCA", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableUAR", "kind": "DWORD", "value": 1 },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\Autochk\\Proxy" },
+        { "type": "task_delete", "path": "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector" }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.keyboard",
+      "name": "Hızlı klavye, yapışkan tuş kısayolları kapalı",
+      "category": "Performans",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Basılı tutulan tuş en kısa beklemeyle ve en yüksek hızda yinelenir. Shift'e beş kez basınca açılan Yapışkan Tuşlar, Filtre Tuşları ve Geçiş Tuşları kısayolları kapatılır; özellikler Ayarlar'dan açılabilir.",
+      "en": {
+        "name": "Fast keyboard, sticky key shortcuts off",
+        "category": "Performance",
+        "description": "A held key repeats with the shortest delay and at the highest speed. The shortcuts for Sticky Keys (pressing Shift five times), Filter Keys and Toggle Keys are turned off; the features can still be turned on in Settings."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Keyboard", "name": "KeyboardDelay", "kind": "SZ", "value": "0" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Keyboard", "name": "KeyboardSpeed", "kind": "SZ", "value": "31" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Accessibility\\StickyKeys", "name": "Flags", "kind": "SZ", "value": "506" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Accessibility\\Keyboard Response", "name": "Flags", "kind": "SZ", "value": "122" },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Accessibility\\ToggleKeys", "name": "Flags", "kind": "SZ", "value": "58" }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.fileext",
+      "name": "Dosya uzantılarını gizleme",
+      "category": "Performans",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Windows .exe, .txt ve .jpg gibi bilinen uzantıları dosya adlarında göstermez. Kapatınca uzantılar görünür; resim ya da belge gibi görünen zararlı bir .exe daha kolay fark edilir. Sonradan Dosya Gezgini'nden ya da CarlUI Tools'tan değiştirilebilir.",
+      "en": {
+        "name": "Hiding of file extensions",
+        "category": "Performance",
+        "description": "Windows leaves known extensions such as .exe, .txt and .jpg out of file names. Turn this off to show them; a harmful .exe that looks like a picture or document is then easier to notice. It can be changed later in File Explorer or CarlUI Tools."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "HideFileExt", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "perf.explorer",
+      "name": "Sade görev çubuğu ve Dosya Gezgini",
+      "category": "Performans",
+      "risk": "safe",
+      "defaultSelected": false,
+      "description": "Görev çubuğunda arama simge olarak durur; Cortana, Görev Görünümü, Copilot, Şimdi Toplantı Yap ve haberler gizlenir. Dosya Gezgini Bu Bilgisayar'la açılır, son açılan dosya ve programların izlenmesi kapanır. Hepsi Ayarlar'dan değiştirilebilir; haberler politikayla kapalıdır.",
+      "en": {
+        "name": "Plain taskbar and File Explorer",
+        "category": "Performance",
+        "description": "Search is an icon on the taskbar; Cortana, Task View, Copilot, Meet Now and news are hidden. File Explorer opens to This PC, and tracking of recent files and programs is turned off. All of it can be changed in Settings, except news, which is turned off by policy."
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowCortanaButton", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowTaskViewButton", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowCopilotButton", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "LaunchTo", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_SearchFiles", "kind": "DWORD", "value": 2 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_TrackDocs", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_TrackProgs", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Feeds", "name": "ShellFeedsTaskbarViewMode", "kind": "DWORD", "value": 2 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Feeds", "name": "EnableFeeds", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "HideSCAMeetNow", "kind": "DWORD", "value": 1 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "sys.updatelock",
+      "name": "Windows Update kilidi",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Windows Update'in kendi kendine geri açılmasını önler: güncelleme adresi boş bir adrese çevrilir, Update sayfası kilitlenir, teslim iyileştirme servisi ile Store'un ve Edge'in kendi kendine güncellenmesi kapatılır, sürücüler internetten aranmaz. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Windows Update'i geri açarken kilidi de kaldırır.",
+      "breaksIfRemoved": [
+        "güncelleme denetleme ve .NET 3.5 gibi bileşenleri internetten kurma",
+        "Store'dan uygulama kurma",
+        "yeni takılan donanımın sürücüsünün kendiliğinden bulunması"
+      ],
+      "en": {
+        "name": "Windows Update lock",
+        "category": "System programs",
+        "description": "Keeps Windows Update from turning itself back on: the update address points to nowhere, the Update page is locked, the delivery optimization service and automatic updates of the Store and Edge are turned off, and drivers are not looked up online. The \"Turn on Update and Defender\" file on the desktop removes the lock when it turns Windows Update back on.",
+        "breaksIfRemoved": [
+          "checking for updates and installing components such as .NET 3.5 from the internet",
+          "installing apps from the Store",
+          "finding drivers for newly connected hardware automatically"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "DisableWindowsUpdateAccess", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "DoNotConnectToWindowsUpdateInternetLocations", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUServer", "kind": "SZ", "value": "http://127.0.0.1" },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUStatusServer", "kind": "SZ", "value": "http://127.0.0.1" },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "UseWUServer", "kind": "DWORD", "value": 1 },
+        { "type": "service_set", "service": "DoSvc", "start": 4 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DODownloadMode", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\MRT", "name": "DontOfferThroughWUAU", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\MRT", "name": "DontReportInfectionInformation", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\WindowsStore", "name": "AutoDownload", "kind": "DWORD", "value": 2 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\WindowsStore", "name": "DisableOSUpgrade", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\EdgeUpdate", "name": "InstallDefault", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\EdgeUpdate", "name": "UpdateDefault", "kind": "DWORD", "value": 0 },
+        { "type": "service_set", "service": "edgeupdate", "start": 4 },
+        { "type": "service_set", "service": "edgeupdatem", "start": 4 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "sys.deleteservices",
+      "name": "Gereksiz servisleri sil",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "Telemetri, tanılama, Windows Update'i başlatan, Edge'i güncelleyen servisler ile harita, faks, NFC, aile denetimi, Insider ve Xbox servislerinin kaydı tamamen silinir. Geri getirilemez: masaüstündeki \"Update ve Defender'ı aç\" dosyası silinen servisleri açamaz, bu yüzden Ayarlar'daki Windows Update sayfası bir daha güncelleme aramaz.",
+      "breaksIfRemoved": [
+        "Ayarlar'dan Windows güncellemesi (kalıcı olarak)",
+        "Xbox oturumu ve bulut kayıtları",
+        "faks, NFC, aile denetimi, Insider, çevrimdışı haritalar ve uyumluluk yardımcısı",
+        "bu Windows'tan sysprep ile yeni imaj alma"
+      ],
+      "en": {
+        "name": "Delete unneeded services",
+        "category": "System programs",
+        "description": "The entries of the telemetry and diagnostics services, the services that start Windows Update and update Edge, and the map, fax, NFC, parental control, Insider and Xbox services are deleted completely. This cannot be undone: the \"Turn on Update and Defender\" file on the desktop cannot turn on deleted services, so the Windows Update page in Settings will never look for updates again.",
+        "breaksIfRemoved": [
+          "Windows updates from Settings (permanently)",
+          "Xbox sign-in and cloud saves",
+          "fax, NFC, parental controls, Insider, offline maps and the compatibility assistant",
+          "making a new image of this Windows with sysprep"
+        ]
+      },
+      "actions": [
+        { "type": "service_delete", "service": "AJRouter" },
+        { "type": "service_delete", "service": "diagnosticshub.standardcollector.service" },
+        { "type": "service_delete", "service": "diagsvc" },
+        { "type": "service_delete", "service": "DiagTrack" },
+        { "type": "service_delete", "service": "dmwappushservice" },
+        { "type": "service_delete", "service": "edgeupdate" },
+        { "type": "service_delete", "service": "edgeupdatem" },
+        { "type": "service_delete", "service": "Fax" },
+        { "type": "service_delete", "service": "MapsBroker" },
+        { "type": "service_delete", "service": "MDCoreSvc" },
+        { "type": "service_delete", "service": "PcaSvc" },
+        { "type": "service_delete", "service": "SEMgrSvc" },
+        { "type": "service_delete", "service": "UsoSvc" },
+        { "type": "service_delete", "service": "WaaSMedicSvc" },
+        { "type": "service_delete", "service": "wisvc" },
+        { "type": "service_delete", "service": "WpcMonSvc" },
+        { "type": "service_delete", "service": "XblAuthManager" },
+        { "type": "service_delete", "service": "XblGameSave" }
+      ]
+    },
+    {
+      "id": "sys.smartscreen",
+      "name": "SmartScreen",
+      "category": "Sistem programları",
+      "risk": "high",
+      "defaultSelected": false,
+      "description": "İndirilen programları çalıştırmadan önce Microsoft'a soran uyarı kapatılır. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
+      "breaksIfRemoved": [
+        "bilinmeyen ya da zararlı programlar için uyarı"
+      ],
+      "en": {
+        "name": "SmartScreen",
+        "category": "System programs",
+        "description": "The warning that asks Microsoft about downloaded programs before they run is turned off. The \"Turn on Update and Defender\" file on the desktop turns it back on together with Defender.",
+        "breaksIfRemoved": [
+          "warnings about unknown or malicious programs"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "EnableSmartScreen", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "priv.policies",
+      "name": "Ek gizlilik politikaları",
+      "category": "Gizlilik",
+      "risk": "low",
+      "defaultSelected": false,
+      "description": "Cortana ve buluttan arama, Copilot, çevrimiçi konuşma tanıma, el yazısı verisi gönderme, Windows deneyleri, geri bildirim bildirimleri, kilit ekranındaki Windows öne çıkanları ve uzaktan uygulama yükleme kapatılır. Telemetri ayarları Ayarlar'dan değiştirilemez.",
+      "breaksIfRemoved": [
+        "Cortana, Copilot ve sesle yazma",
+        "kilit ekranında her gün değişen resim"
+      ],
+      "en": {
+        "name": "More privacy policies",
+        "category": "Privacy",
+        "description": "Cortana and cloud search, Copilot, online speech recognition, sending handwriting data, Windows experiments, feedback notifications, Windows Spotlight on the lock screen and remote app installation are turned off. The telemetry settings can no longer be changed in Settings.",
+        "breaksIfRemoved": [
+          "Cortana, Copilot and voice typing",
+          "the daily picture on the lock screen"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\InputPersonalization", "name": "AllowInputPersonalization", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Messenger\\Client", "name": "CEIP", "kind": "DWORD", "value": 2 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Speech", "name": "AllowSpeechModelUpdate", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsConsumerFeatures", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableSoftLanding", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableConsumerAccountStateContent", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableTelemetryOptInChangeNotification", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableTelemetryOptInSettingsUx", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableDiagnosticDataViewer", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DataCollection", "name": "DisableEnterpriseAuthProxy", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "name": "MaxTelemetryAllowed", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\HandwritingErrorReports", "name": "PreventHandwritingErrorReports", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\TabletPC", "name": "PreventHandwritingDataSharing", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\OOBE", "name": "DisablePrivacyExperience", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\PushToInstall", "name": "DisablePushToInstall", "kind": "DWORD", "value": 1 },
+        { "type": "service_set", "service": "PushToInstall", "start": 4 },
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\SQMLogger", "name": "Start", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\System", "name": "AllowExperimentation", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "DontSendAdditionalData", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowCortana", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Search", "name": "DisableWebSearch", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Search", "name": "ConnectedSearchUseWeb", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowCloudSearch", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowSearchToUseLocation", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableTailoredExperiencesWithDiagnosticData", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsSpotlightFeatures", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableThirdPartySuggestions", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "ContentDeliveryAllowed", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "FeatureManagementEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEverEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "RotatingLockScreenEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SlideshowEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContentEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353698Enabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Diagnostics\\DiagTrack", "name": "ShowedToastAtLevel", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "BingSearchEnabled", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "CortanaConsent", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Siuf\\Rules", "name": "NumberOfSIUFInPeriod", "kind": "DWORD", "value": 0 },
+        { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Siuf\\Rules", "name": "PeriodInNanoSeconds", "kind": "DWORD", "value": 0 }
+      ],
+      "reversible": true
+    },
+    {
+      "id": "priv.location",
+      "name": "Konum",
+      "category": "Gizlilik",
+      "risk": "medium",
+      "defaultSelected": false,
+      "description": "Konum servisi ve çevrimdışı haritaların güncellenmesi kapatılır, uygulamalar konumu göremez.",
+      "breaksIfRemoved": [
+        "haritalar ve hava durumu gibi konum kullanan uygulamalar",
+        "saat diliminin kendiliğinden ayarlanması ve Cihazımı Bul"
+      ],
+      "en": {
+        "name": "Location",
+        "category": "Privacy",
+        "description": "The location service and offline map updates are turned off, and apps cannot see the location.",
+        "breaksIfRemoved": [
+          "apps that use the location, such as maps and weather",
+          "setting the time zone automatically, and Find My Device"
+        ]
+      },
+      "actions": [
+        { "type": "service_set", "service": "lfsvc", "start": 4 },
+        { "type": "service_set", "service": "MapsBroker", "start": 4 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\LocationAndSensors", "name": "DisableLocation", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\LocationAndSensors", "name": "DisableWindowsLocationProvider", "kind": "DWORD", "value": 1 }
       ],
       "reversible": true
     }
@@ -1165,7 +1745,8 @@
         "tel.cloudcontent",
         "tel.websearch",
         "tel.suggestions",
-        "tel.input"
+        "tel.input",
+        "tel.extra"
       ]
     },
     {
@@ -1191,8 +1772,10 @@
         "tel.websearch",
         "tel.suggestions",
         "tel.input",
+        "tel.extra",
         "tel.edge",
         "perf.gaming",
+        "perf.gpuscheduling",
         "sys.windowsupdate"
       ]
     },
@@ -1203,6 +1786,7 @@
       "select": [
         "sys.windowsupdate",
         "sys.defender",
+        "sys.securitycenter",
         "sys.onedrive",
         "sys.autoupdate",
         "sys.driverupdate",
@@ -1217,15 +1801,30 @@
         "tel.feedback",
         "tel.advertising",
         "tel.activityfeed",
-        "tel.recall",
         "tel.tailored",
         "tel.contentdelivery",
         "tel.cloudcontent",
         "tel.websearch",
         "tel.suggestions",
         "tel.input",
-        "tel.edge",
-        "perf.gaming"
+        "perf.gaming",
+        "perf.scheduler",
+        "perf.gamemode",
+        "perf.hibernate",
+        "perf.vbs",
+        "perf.background",
+        "perf.searchindex",
+        "perf.services",
+        "perf.xboxservices",
+        "perf.diagnostics",
+        "perf.keyboard",
+        "perf.fileext",
+        "perf.explorer",
+        "sys.updatelock",
+        "sys.deleteservices",
+        "sys.smartscreen",
+        "priv.policies",
+        "priv.location"
       ]
     }
   ]

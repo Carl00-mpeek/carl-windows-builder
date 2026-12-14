@@ -1,7 +1,7 @@
 # Runs once, at the first sign-in to the new Windows. Started by autounattend.xml.
 # The ISLC file on the desktop runs it again with -Islc to restore the ISLC settings.
 # Keep this file ASCII: Windows PowerShell reads files without a BOM as ANSI.
-param([switch]$PowerPlan, [switch]$Islc, [switch]$UpdateOff)
+param([switch]$PowerPlan, [switch]$Islc, [switch]$Cleanup, [switch]$PowerShell7, [switch]$Runtimes, [switch]$Drivers, [switch]$DeliveryOff, [switch]$UpdateOff)
 
 # CarlUI Tools runs this script without a file; there is no folder for the log then.
 if ($PSScriptRoot) { Start-Transcript -Path (Join-Path $PSScriptRoot 'cwb-first-logon.log') -Force | Out-Null }
@@ -95,6 +95,84 @@ if ($Islc -and (Test-Path $exe)) {
         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority 4
     Register-ScheduledTask -TaskName 'ISLC' -Action $action -Trigger $trigger -Principal $users -Settings $settings -Force
     Start-ScheduledTask -TaskName 'ISLC'
+}
+
+# A task that runs a script from this folder as SYSTEM, 30 seconds after Windows starts.
+function Add-StartupTask($name, $arguments, $priority, $limit) {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+        -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\$arguments"
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $trigger.Delay = 'PT30S'
+    $system = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit $limit -MultipleInstances IgnoreNew -Priority $priority
+    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $system -Settings $settings -Force
+}
+
+if ($Cleanup) {
+    # Priority 9: the lowest processor and disk priority.
+    Add-StartupTask 'cwb-cleanup' 'cwb-cleanup.ps1"' 9 (New-TimeSpan -Minutes 10)
+}
+
+if ($PowerShell7) {
+    $dir = Join-Path $env:ProgramFiles 'PowerShell\7'
+    $exe = Join-Path $dir 'pwsh.exe'
+    $zip = Join-Path $PSScriptRoot 'PowerShell-7.zip'
+    if (-not (Test-Path $exe)) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
+    }
+    if (Test-Path $exe) {
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        # Read the path without replacing %SystemRoot% and the like in it.
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment', $true)
+        $path = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        if (($path -split ';') -notcontains $dir) { $key.SetValue('Path', "$($path.TrimEnd(';'));$dir", 'ExpandString') }
+        $key.Close()
+        # These two also tell running programs about the new path.
+        [Environment]::SetEnvironmentVariable('POWERSHELL_UPDATECHECK', 'Off', 'Machine')
+        [Environment]::SetEnvironmentVariable('POWERSHELL_TELEMETRY_OPTOUT', '1', 'Machine')
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\PowerShell 7.lnk")
+        $link.TargetPath = $exe
+        $link.WorkingDirectory = '%HOMEDRIVE%%HOMEPATH%'
+        $link.Save()
+    }
+}
+
+if ($Runtimes) {
+    $dir = Join-Path $PSScriptRoot 'runtimes'
+    foreach ($year in '2005', '2008', '2010', '2012', '2013', '2022') {
+        $switches = switch ($year) {
+            { $_ -in '2005', '2008' } { '/q' }
+            '2010' { '/q /norestart' }
+            default { '/install /quiet /norestart' }
+        }
+        foreach ($cpu in 'x64', 'x86') {
+            $setup = Join-Path $dir "vc$($year)_$cpu.exe"
+            if (-not (Test-Path $setup)) { continue }
+            $process = Start-Process $setup $switches -PassThru
+            $code = if ($process.WaitForExit(300000)) { $process.ExitCode } else { 'timeout' }
+            # 3010: installed, restart later. 1638: a newer one is already there.
+            "Visual C++ $year $cpu : $code"
+        }
+    }
+    $setup = Join-Path $dir 'directx.exe'
+    if (Test-Path $setup) {
+        $files = Join-Path $dir 'directx'
+        [void](Start-Process $setup "/Q /T:`"$files`"" -PassThru).WaitForExit(300000)
+        if (Test-Path "$files\DXSETUP.exe") {
+            $process = Start-Process "$files\DXSETUP.exe" '/silent' -PassThru
+            $code = if ($process.WaitForExit(300000)) { $process.ExitCode } else { 'timeout' }
+            "DirectX : $code"
+        }
+    }
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($Drivers) {
+    $more = if ($DeliveryOff) { ' -DeliveryOff' }
+    Add-StartupTask 'cwb-drivers' "cwb-drivers.ps1`"$more" 7 (New-TimeSpan -Hours 3)
+    Start-ScheduledTask -TaskName 'cwb-drivers'
 }
 
 if ($UpdateOff) {

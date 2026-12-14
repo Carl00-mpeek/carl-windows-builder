@@ -161,6 +161,10 @@ struct Form {
     carlui_wallpaper: bool,
     power_plan: bool,
     islc: bool,
+    startup_cleanup: bool,
+    powershell7: bool,
+    runtimes: bool,
+    drivers: bool,
     tools: bool,
     cleanup: bool,
     recompress: bool,
@@ -191,6 +195,10 @@ impl Form {
             carlui_wallpaper: false,
             power_plan: false,
             islc: false,
+            startup_cleanup: false,
+            powershell7: false,
+            runtimes: false,
+            drivers: false,
             tools: false,
             cleanup: true,
             recompress: true,
@@ -219,20 +227,32 @@ impl Form {
         self.purge.clear();
         self.power_plan = performance;
         self.islc = performance;
+        self.startup_cleanup = performance;
+        self.powershell7 = performance;
+        self.runtimes = performance;
+        self.drivers = performance;
         self.carlui = true;
         self.unattend = true;
     }
 
     /// Ilk acilista kurulan, bu yuzden otomatik kurulum isteyen secenekler.
-    fn first_logon(&self) -> [bool; 3] {
-        [self.carlui, self.power_plan, self.islc]
+    fn first_logon(&self) -> [bool; 7] {
+        [
+            self.carlui,
+            self.power_plan,
+            self.islc,
+            self.startup_cleanup,
+            self.powershell7,
+            self.runtimes,
+            self.drivers,
+        ]
     }
 
     fn needs_unattend(&self) -> Option<&'static str> {
         (!self.unattend && self.first_logon().contains(&true)).then(|| {
             t(
-                "CarlUI, güç planı ve ISLC otomatik kurulum ayarlarıyla kurulur. Kurulum sayfasında bu ayarları açın ya da üçünü de kapatın.",
-                "CarlUI, the power plan and ISLC are installed through the automatic setup options. On the Setup page, turn those options on or turn all three off.",
+                "CarlUI, performans seçenekleri, programlar ve sürücüler otomatik kurulum ayarlarıyla kurulur. Kurulum sayfasında bu ayarları açın ya da o seçeneklerin hepsini kapatın.",
+                "CarlUI, the performance options, programs and drivers are installed through the automatic setup options. On the Setup page, turn those on or turn all of these options off.",
             )
         })
     }
@@ -261,9 +281,10 @@ impl Form {
         self.removed == preset(apps, id)
             && self.privacy == preset(privacy, id)
             && self.purge.is_empty()
-            && self.carlui
             && self.unattend
-            && (!performance || (self.power_plan && self.islc))
+            // CarlUI ikisinde de var, kalanlar yalnizca Performance'ta.
+            && self.carlui
+            && (!performance || !self.first_logon().contains(&false))
     }
 
     fn to_config(&self) -> BuildConfig {
@@ -289,6 +310,10 @@ impl Form {
             carlui_wallpaper: self.carlui_wallpaper,
             power_plan: self.power_plan,
             islc: self.islc,
+            startup_cleanup: self.startup_cleanup,
+            powershell7: self.powershell7,
+            runtimes: self.runtimes,
+            drivers: self.drivers,
             tools: self.tools,
             cleanup_resetbase: self.cleanup,
             recompress: self.recompress.then(|| "max".to_string()),
@@ -333,6 +358,10 @@ impl Form {
             carlui_wallpaper: cfg.carlui_wallpaper,
             power_plan: cfg.power_plan,
             islc: cfg.islc,
+            startup_cleanup: cfg.startup_cleanup,
+            powershell7: cfg.powershell7,
+            runtimes: cfg.runtimes,
+            drivers: cfg.drivers,
             tools: cfg.tools,
             cleanup: cfg.cleanup_resetbase,
             recompress: cfg.recompress.is_some(),
@@ -1242,12 +1271,12 @@ impl App {
             ui,
             t("Hazır seçenekler", "Presets"),
             t(
-                "Recommend: bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.
-Performance: bütün uygulamalar kaldırılır; Windows Update, Defender, OneDrive ve telemetri kapatılır. CarlUI - Performance güç planı ve ISLC eklenir.
+                "Recommend: listedeki bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.
+Performance: listedeki uygulamalar kaldırılır; WordPad, Paint, Windows Media Player ve PowerShell ISE kalır. Windows Update, Defender, Güvenlik Merkezi, OneDrive ve telemetri kapatılır. Ayrıca Windows Update kilitlenir; SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler kapatılır, gereksiz servisler geri alınamayacak şekilde silinir, oyun ve klavye ayarları uygulanır. CarlUI - Performance güç planı, ISLC, açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücülerin kurulumu eklenir.
 İkisinde de Edge ve Microsoft Store kaldırılır ve CarlUI'nin son sürümü kurulur. Klasik Not Defteri ve Windows Fotoğraf Görüntüleyicisi kalır; resim, video, PDF ve Office dosyaları CarlUI uygulamalarıyla açılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.
 Seçtikten sonra her şeyi bu sayfadan ve Sistem, Kurulum sayfalarından değiştirebilirsiniz.",
-                "Recommend: all apps are removed, Windows Update and all telemetry are turned off, Defender stays on.
-Performance: all apps are removed; Windows Update, Defender, OneDrive and telemetry are turned off. The CarlUI - Performance power plan and ISLC are added.
+                "Recommend: all apps in the list are removed, Windows Update and all telemetry are turned off, Defender stays on.
+Performance: the apps in the list are removed; WordPad, Paint, Windows Media Player and PowerShell ISE stay. Windows Update, Defender, Security Center, OneDrive and telemetry are turned off. Windows Update is also locked; SmartScreen, memory integrity, hibernation, the search index, location, Xbox and rarely used services are turned off, unneeded services are deleted for good, and game and keyboard settings are applied. The CarlUI - Performance power plan, ISLC, startup cleanup, PowerShell 7, Visual C++ and DirectX, and installation of missing drivers are added.
 Both remove Edge and the Microsoft Store and install the latest CarlUI. The classic Notepad and Windows Photo Viewer stay; images, videos, PDF and Office files open in the CarlUI apps. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.
 After choosing one, you can change anything on this page and on the System and Setup pages.",
             ),
@@ -1451,7 +1480,7 @@ After choosing one, you can change anything on this page and on the System and S
             &mut f.unattend,
             t("Otomatik kurulum ayarları", "Automatic setup options"),
             t("ISO'ya autounattend.xml ekler. Dili ve Windows sürümünü kurulumda önceden seçer. \
-             Disk seçimi yine size sorulur. CarlUI, güç planı ve ISLC bununla kurulur.", "Adds autounattend.xml to the ISO. The language and Windows edition are chosen for you during setup. You still pick the disk yourself. CarlUI, the power plan and ISLC are installed through it."),
+             Disk seçimi yine size sorulur. CarlUI, performans seçenekleri, programlar ve sürücüler bununla kurulur.", "Adds autounattend.xml to the ISO. The language and Windows edition are chosen for you during setup. You still pick the disk yourself. CarlUI, the performance options, programs and drivers are installed through it."),
         );
         if let Some(text) = f.needs_unattend() {
             look::notice(ui, icon::WARNING, look::ORANGE, text, |_| {});
@@ -1603,6 +1632,33 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
             });
         }
 
+        look::switch(
+            ui,
+            &mut f.startup_cleanup,
+            t("Açılışta geçici dosyaları temizle", "Clean temporary files at startup"),
+            t("Windows açıldıktan 30 saniye sonra en düşük öncelikle bir kez çalışır, bir günden eski geçici dosyaları siler ve kapanır. Arka planda program kalmaz.", "Runs once, 30 seconds after Windows starts, at the lowest priority. It deletes temporary files older than a day and exits. Nothing stays in the background."),
+        );
+
+        look::section(ui, t("Programlar ve sürücüler", "Programs and drivers"));
+        look::switch(
+            ui,
+            &mut f.drivers,
+            t("Eksik sürücüleri indir ve kur", "Download and install missing drivers"),
+            t("Yeni Windows'ta, internete bağlanınca sürücüsü olmayan aygıtlar için sürücü indirir: NVIDIA ekran kartına nvidia.com'dan (yaklaşık 1 GB), diğerlerine Microsoft Update Kataloğu'ndan. NVIDIA kartı varsa NVIDIA Denetim Masası da kurulur. İşi bitince kendini kaldırır. Windows ağ kartınızı tanımıyorsa internet olmaz; önce ağ sürücüsünü kendiniz kurun.", "Once the new Windows is online, it downloads drivers for devices that have none: from nvidia.com for an NVIDIA graphics card (about 1 GB), from the Microsoft Update Catalog for the rest. With an NVIDIA card, the NVIDIA Control Panel is installed too. It removes itself when done. If Windows does not know your network card there is no internet; install the network driver yourself first."),
+        );
+        look::switch(
+            ui,
+            &mut f.runtimes,
+            t("Visual C++ ve DirectX kitaplıkları", "Visual C++ and DirectX runtimes"),
+            t("Oyunların ve programların istediği Visual C++ 2005-2022 (x64 ve x86) ile DirectX Haziran 2010. ISO oluşturulurken Microsoft'tan indirilir, ilk açılışta sessizce kurulur. ISO yaklaşık 200 MB büyür.", "Visual C++ 2005-2022 (x64 and x86) and DirectX June 2010, which games and programs ask for. Downloaded from Microsoft while the ISO is built and installed silently at first sign-in. The ISO grows by about 200 MB."),
+        );
+        look::switch(
+            ui,
+            &mut f.powershell7,
+            t("PowerShell 7", "PowerShell 7"),
+            t("Son sürümü ISO oluşturulurken GitHub'dan indirilir ve ilk açılışta kurulur. Windows PowerShell 5.1 de kalır. ISO yaklaşık 110 MB büyür.", "The latest release is downloaded from GitHub while the ISO is built and installed at first sign-in. Windows PowerShell 5.1 stays too. The ISO grows by about 110 MB."),
+        );
+
         look::section(ui, "CarlUI Tools");
         let forced = f.removed.contains(extras::STORE);
         let tile = look::Tile {
@@ -1617,8 +1673,8 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 String::new()
             },
             ..look::Tile::switch(
-                t("CarlUI Tools'u masaüstüne koy", "Put CarlUI Tools on the desktop"),
-                t("Yeni Windows'ta bellek bütünlüğünü (HVCI) açıp kapatır, oyun ve performans ayarlarını değiştirir, Microsoft Store uygulamalarını Store olmadan kurar. Ayrıca bir şey indirilmez, ISO yaklaşık 6 MB büyür.", "In the new Windows it turns memory integrity (HVCI) on and off, changes gaming and performance settings, and installs Microsoft Store apps without the Store. Nothing extra is downloaded; the ISO grows by about 6 MB."),
+                t("CarlUI Tools'u kur", "Install CarlUI Tools"),
+                t("Yeni Windows'a kurulu gelir; kısayolu masaüstünde ve Başlat menüsündedir, Ayarlar > Uygulamalar'dan kaldırılabilir. Bellek bütünlüğünü (HVCI) açıp kapatır, oyun, performans ve dosya uzantısı ayarlarını değiştirir, Microsoft Store uygulamalarını Store olmadan kurar. Ayrıca bir şey indirilmez, ISO yaklaşık 6 MB büyür.", "It comes installed in the new Windows, with a shortcut on the desktop and in the Start menu, and can be removed in Settings > Apps. It turns memory integrity (HVCI) on and off, changes gaming, performance and file extension settings, and installs Microsoft Store apps without the Store. Nothing extra is downloaded; the ISO grows by about 6 MB."),
                 f.tools || forced,
             )
         };
@@ -1791,6 +1847,13 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 ),
             ),
             (f.islc, "ISLC"),
+            (
+                f.startup_cleanup,
+                t("Açılış temizliği", "Startup cleanup"),
+            ),
+            (f.drivers, t("Eksik sürücüler", "Missing drivers")),
+            (f.runtimes, "Visual C++, DirectX"),
+            (f.powershell7, "PowerShell 7"),
             (
                 cfg.updates_dir.is_some(),
                 t("Kendi güncellemeleriniz", "Your own updates"),
@@ -2217,6 +2280,18 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
         }
         if build && self.form.islc {
             software.push("ISLC (Wagnardsoft)");
+        }
+        if build && self.form.powershell7 {
+            software.push("PowerShell 7 (MIT)");
+        }
+        if build && self.form.runtimes {
+            software.push("Visual C++, DirectX (Microsoft)");
+        }
+        if build && self.form.drivers {
+            software.push(t(
+                "Sürücüler (NVIDIA ve diğer üreticiler)",
+                "Drivers (NVIDIA and other makers)",
+            ));
         }
         let (mut start, mut cancel) = (false, false);
         let modal = egui::Modal::new("confirm".into()).show(ctx, |ui| {
@@ -2667,6 +2742,10 @@ fn update_config(form: &Form, kb: &str, out: &Path) -> BuildConfig {
         carlui_wallpaper: false,
         power_plan: false,
         islc: false,
+        startup_cleanup: false,
+        powershell7: false,
+        runtimes: false,
+        drivers: false,
         tools: false,
         // Temizlik ve sikistirma asil olusturmada yapilir.
         cleanup_resetbase: false,
@@ -2930,6 +3009,8 @@ mod tests {
         form.user = "carl".into();
         form.power_plan = true;
         form.islc = true;
+        (form.startup_cleanup, form.powershell7) = (true, true);
+        (form.runtimes, form.drivers) = (true, true);
         form.tools = true;
 
         let json = serde_json::to_string(&form.to_config()).unwrap();
@@ -2942,7 +3023,7 @@ mod tests {
         assert_eq!(back.purge, form.purge);
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
-        assert!(back.power_plan && back.islc && back.tools && back.carlui);
+        assert!(back.tools && !back.first_logon().contains(&false));
     }
 
     #[test]
@@ -2996,16 +3077,16 @@ mod tests {
     }
 
     #[test]
-    fn carlui_performance_adds_power_plan_and_islc() {
+    fn carlui_performance_turns_on_every_extra() {
         let apps = Catalog::from_str(catalog::BUILTIN_APPS).unwrap();
         let privacy = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
         let mut form = Form::new(&apps, &privacy);
         form.use_carlui(&apps, &privacy, true);
-        assert!(form.power_plan && form.islc && form.unattend);
+        assert!(form.unattend && !form.first_logon().contains(&false));
         assert!(form.privacy.contains("sys.defender") && form.purge.is_empty());
         assert!(form.is_carlui(&apps, &privacy, true));
         form.use_carlui(&apps, &privacy, false);
-        assert!(!form.power_plan && !form.islc);
+        assert_eq!(form.first_logon().iter().filter(|on| **on).count(), 1);
         assert!(!form.privacy.contains("sys.defender"));
         assert!(form.is_carlui(&apps, &privacy, false));
     }
@@ -3021,6 +3102,8 @@ mod tests {
         form.unattend = true;
         form.power_plan = true;
         form.islc = true;
+        (form.startup_cleanup, form.powershell7) = (true, true);
+        (form.runtimes, form.drivers) = (true, true);
         form.user = "carl".into();
 
         let out = updated_iso_path(Path::new(&form.iso_in), "KB5066791");
@@ -3032,6 +3115,7 @@ mod tests {
         assert!(cfg.telemetry.is_empty() && cfg.telemetry_preset.is_none());
         assert!(cfg.purge.is_empty());
         assert!(!cfg.power_plan && !cfg.islc && !cfg.wants_carlui());
+        assert!(!cfg.startup_cleanup && !cfg.powershell7 && !cfg.runtimes && !cfg.drivers);
         assert!(!cfg.unattend.enabled && cfg.unattend.local_account.is_none());
         // Asil olusturma guncellemeyi ikinci kez eklememeli.
         assert!(!form.to_config().latest_update);

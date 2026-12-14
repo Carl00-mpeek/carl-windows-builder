@@ -15,6 +15,8 @@ pub const SCRIPT: &str = include_str!("first-logon.ps1");
 const BROWSER_SCRIPT: &str = include_str!("browser.ps1");
 const TURN_ON_SCRIPT: &str = include_str!("turn-on.ps1");
 const DEFAULTS_SCRIPT: &str = include_str!("defaults.ps1");
+const CLEANUP_SCRIPT: &str = include_str!("cleanup.ps1");
+const DRIVERS_SCRIPT: &str = include_str!("drivers.ps1");
 /// Microsoft Store'un uygulama katalogundaki kimligi.
 pub const STORE: &str = "appx.store";
 /// Betiklerin imajdaki klasoru. Yalnizca yoneticiler yazabilir.
@@ -28,6 +30,27 @@ pub const CARLUI_URL: &str = "https://github.com/Carl00-mpeek/CarlUI";
 const CARLUI_LATEST: &str = "https://api.github.com/repos/Carl00-mpeek/CarlUI/releases/latest";
 const CARLUI_FILES: &str = "https://github.com/Carl00-mpeek/CarlUI/releases/download/";
 const CARLUI_SETUP: &str = "CarlUI-Setup.exe";
+const PWSH_LATEST: &str = "https://api.github.com/repos/PowerShell/PowerShell/releases/latest";
+const PWSH_FILES: &str = "https://github.com/PowerShell/PowerShell/releases/download/";
+const PWSH_ZIP: &str = "PowerShell-7.zip";
+const RUNTIMES_DIR: &str = "runtimes";
+/// Microsoft'un calisma kitapliklari. Adlar `first-logon.ps1` ile ayni olmali.
+/// 2022 surekli yenilendigi icin ozet yerine Microsoft imzasi denetlenir.
+const RUNTIMES: &[(&str, &str)] = &[
+    ("vc2005_x64.exe", "https://download.microsoft.com/download/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x64.EXE"),
+    ("vc2005_x86.exe", "https://download.microsoft.com/download/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x86.EXE"),
+    ("vc2008_x64.exe", "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe"),
+    ("vc2008_x86.exe", "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x86.exe"),
+    ("vc2010_x64.exe", "https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe"),
+    ("vc2010_x86.exe", "https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe"),
+    ("vc2012_x64.exe", "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x64.exe"),
+    ("vc2012_x86.exe", "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe"),
+    ("vc2013_x64.exe", "https://aka.ms/highdpimfc2013x64enu"),
+    ("vc2013_x86.exe", "https://aka.ms/highdpimfc2013x86enu"),
+    ("vc2022_x64.exe", "https://aka.ms/vs/17/release/vc_redist.x64.exe"),
+    ("vc2022_x86.exe", "https://aka.ms/vs/17/release/vc_redist.x86.exe"),
+    ("directx.exe", "https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe"),
+];
 pub const LICENSES_URL: &str =
     "https://github.com/Carl00-mpeek/carl-windows-builder/blob/main/THIRD-PARTY.md";
 
@@ -40,6 +63,17 @@ pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<Stri
     if cfg.islc {
         args.push_str(" -Islc");
     }
+    for (on, arg) in [
+        (cfg.startup_cleanup, " -Cleanup"),
+        (cfg.powershell7, " -PowerShell7"),
+        (cfg.runtimes, " -Runtimes"),
+        (cfg.drivers, " -Drivers"),
+        (delivery_later(cfg, tel_ids), " -DeliveryOff"),
+    ] {
+        if on {
+            args.push_str(arg);
+        }
+    }
     // Windows kurulumu kapatilan Update servisini geri aciyor. Otomatik kurulum yoksa
     // bu betigi calistiracak bir sey de yok.
     if cfg.unattend.enabled && tel_ids.iter().any(|i| i == "sys.windowsupdate") {
@@ -50,6 +84,12 @@ pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<Stri
             r"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\Files\cwb-first-logon.ps1{args}"
         )
     })
+}
+
+/// Update kilidi teslim servisini (DoSvc) kapatir, ama NVIDIA Denetim Masasi'ni Store'dan
+/// kurmak icin o gerekir. Ikisi birlikteyse servisi imaj degil, isi bitince surucu betigi kapatir.
+pub fn delivery_later(cfg: &BuildConfig, tel_ids: &[String]) -> bool {
+    cfg.drivers && tel_ids.iter().any(|i| i == "sys.updatelock")
 }
 
 /// CarlUI kurulduktan sonra calisan, varsayilan uygulamalari ayarlayan komut.
@@ -124,10 +164,19 @@ pub fn enable_photo_viewer(hives: &mut OfflineHives) -> Result<()> {
 
 /// Uzun islem baslamadan eksikleri bildirir.
 pub fn check(cfg: &BuildConfig) -> Result<()> {
-    if (cfg.wants_carlui() || cfg.power_plan || cfg.islc) && !cfg.unattend.enabled {
+    let first_logon = [
+        cfg.wants_carlui(),
+        cfg.power_plan,
+        cfg.islc,
+        cfg.startup_cleanup,
+        cfg.powershell7,
+        cfg.runtimes,
+        cfg.drivers,
+    ];
+    if first_logon.contains(&true) && !cfg.unattend.enabled {
         return Err(anyhow!(t(
-            "carlui, power_plan ve islc icin unattend.enabled acik olmali.",
-            "carlui, power_plan and islc need unattend.enabled to be on."
+            "carlui, power_plan, islc, startup_cleanup, powershell7, runtimes ve drivers icin unattend.enabled acik olmali.",
+            "carlui, power_plan, islc, startup_cleanup, powershell7, runtimes and drivers need unattend.enabled to be on."
         )));
     }
     if let Some(setup) = cfg.carlui_setup.as_ref().filter(|p| !p.is_file()) {
@@ -164,26 +213,28 @@ pub fn download_islc(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// CarlUI'nin GitHub'daki son surumu.
+/// Bir deponun GitHub'daki son surumu.
 #[derive(Debug, PartialEq)]
-struct CarluiRelease {
+struct Release {
     version: String,
     url: String,
     sha256: String,
 }
 
-/// GitHub'in `releases/latest` yanitini cozer. Yalnizca CarlUI deposundaki ve ozeti
-/// bilinen kurucu kabul edilir.
-fn parse_release(json: &str) -> Option<CarluiRelease> {
+/// GitHub'in `releases/latest` yanitini cozer. Yalnizca `files` altindaki ve ozeti
+/// bilinen dosya kabul edilir. `{v}` yerine surum numarasi konur.
+fn parse_release(json: &str, name: &str, files: &str) -> Option<Release> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let version = v["tag_name"].as_str().unwrap_or_default();
+    let name = name.replace("{v}", version.trim_start_matches('v'));
     let asset = v["assets"]
         .as_array()?
         .iter()
-        .find(|a| a["name"] == CARLUI_SETUP)?;
+        .find(|a| a["name"] == name.as_str())?;
     let url = asset["browser_download_url"].as_str()?;
     let sha256 = asset["digest"].as_str()?.strip_prefix("sha256:")?;
-    url.starts_with(CARLUI_FILES).then(|| CarluiRelease {
-        version: v["tag_name"].as_str().unwrap_or_default().to_string(),
+    url.starts_with(files).then(|| Release {
+        version: version.to_string(),
         url: url.to_string(),
         sha256: sha256.to_uppercase(),
     })
@@ -200,17 +251,7 @@ pub fn download_carlui(dir: &Path) -> Result<PathBuf> {
         "CarlUI'nin son surumu araniyor (github.com)",
         "Looking for the latest CarlUI release (github.com)",
     ));
-    let mut args = latest::CURL_ARGS.to_vec();
-    args.extend(["--max-time", "60", "--retry", "3", CARLUI_LATEST]);
-    let json = util::run(&latest::curl_exe(), &args).context(help)?;
-    let release = parse_release(&json)
-        .ok_or_else(|| {
-            anyhow!(t(
-                "GitHub yanitinda kurulum dosyasi yok",
-                "The GitHub reply has no installer"
-            ))
-        })
-        .context(help)?;
+    let release = latest_release(CARLUI_LATEST, CARLUI_SETUP, CARLUI_FILES).context(help)?;
 
     let path = dir.join(CARLUI_SETUP);
     if !path.exists() || sha256(&path)? != release.sha256 {
@@ -225,6 +266,84 @@ pub fn download_carlui(dir: &Path) -> Result<PathBuf> {
     }
     util::ok(&format!("CarlUI {}", release.version));
     Ok(path)
+}
+
+fn latest_release(api: &str, name: &str, files: &str) -> Result<Release> {
+    let mut args = latest::CURL_ARGS.to_vec();
+    args.extend(["--max-time", "60", "--retry", "3", api]);
+    let json = util::run(&latest::curl_exe(), &args)?;
+    parse_release(&json, name, files).ok_or_else(|| {
+        anyhow!(t(
+            "GitHub yanitinda kurulum dosyasi yok",
+            "The GitHub reply has no installer"
+        ))
+    })
+}
+
+/// PowerShell 7'nin son surumunu indirir ve GitHub'daki ozetle dogrular.
+pub fn download_powershell7(dir: &Path) -> Result<()> {
+    let help = t(
+        "PowerShell 7 indirilemedi. Internet baglantisini kontrol edin ya da PowerShell 7 secenegini kapatin",
+        "Could not download PowerShell 7. Check the internet connection or turn off the PowerShell 7 option",
+    );
+    util::step(t(
+        "PowerShell 7 indiriliyor (github.com)",
+        "Downloading PowerShell 7 (github.com)",
+    ));
+    let release =
+        latest_release(PWSH_LATEST, "PowerShell-{v}-win-x64.zip", PWSH_FILES).context(help)?;
+    let path = dir.join(PWSH_ZIP);
+    if !path.exists() || sha256(&path)? != release.sha256 {
+        download(&release.url, &path).context(help)?;
+        if sha256(&path)? != release.sha256 {
+            let _ = std::fs::remove_file(&path);
+            return Err(anyhow!(t(
+                "Inen PowerShell 7 dosyasi GitHub'daki ozetle uyusmuyor, silindi. Yeniden deneyin ya da PowerShell 7 secenegini kapatin.",
+                "The downloaded PowerShell 7 file does not match the hash on GitHub and was deleted. Try again or turn off the PowerShell 7 option."
+            )));
+        }
+    }
+    util::ok(&format!("PowerShell {}", release.version));
+    Ok(())
+}
+
+/// Visual C++ ve DirectX kurulum dosyalarini indirir, Microsoft imzasini denetler.
+/// Saglam kopyalar yeniden inmez.
+pub fn download_runtimes(dir: &Path) -> Result<()> {
+    let dir = dir.join(RUNTIMES_DIR);
+    util::ensure_dir(&dir)?;
+    util::step(t(
+        "Visual C++ ve DirectX indiriliyor (microsoft.com)",
+        "Downloading Visual C++ and DirectX (microsoft.com)",
+    ));
+    for (name, url) in RUNTIMES {
+        let path = dir.join(name);
+        if path.exists() && signed_by_microsoft(&path)? {
+            continue;
+        }
+        download(url, &path).with_context(|| {
+            tr!(
+                "{name} indirilemedi. Internet baglantisini kontrol edin ya da Visual C++ ve DirectX secenegini kapatin",
+                "Could not download {name}. Check the internet connection or turn off the Visual C++ and DirectX option"
+            )
+        })?;
+        if !signed_by_microsoft(&path)? {
+            let _ = std::fs::remove_file(&path);
+            return Err(anyhow!(tr!(
+                "{name} dosyasinda gecerli bir Microsoft imzasi yok, silindi. Visual C++ ve DirectX secenegini kapatip devam edebilirsiniz.",
+                "{name} has no valid Microsoft signature and was deleted. You can continue with the Visual C++ and DirectX option off."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn signed_by_microsoft(path: &Path) -> Result<bool> {
+    let out = util::powershell(&format!(
+        "$s=Get-AuthenticodeSignature -LiteralPath '{}'; $s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Microsoft Corporation'",
+        util::ps_escape(path)
+    ))?;
+    Ok(out.trim() == "True")
 }
 
 pub fn download(url: &str, path: &Path) -> Result<()> {
@@ -243,7 +362,7 @@ pub fn sha256(path: &Path) -> Result<String> {
     Ok(hash.trim().to_string())
 }
 
-/// Betigi ve `download_islc` ile inen kurulum dosyasini mount edilmis imaja kopyalar.
+/// Betikleri ve `download_*` ile inen kurulum dosyalarini mount edilmis imaja kopyalar.
 pub fn stage(cfg: &BuildConfig, mnt: &Path) -> Result<()> {
     let files = mnt.join(FILES);
     util::ensure_dir(&files)?;
@@ -251,6 +370,27 @@ pub fn stage(cfg: &BuildConfig, mnt: &Path) -> Result<()> {
     if cfg.islc {
         std::fs::copy(cfg.work_dir.join(ISLC_SETUP), files.join(ISLC_SETUP))
             .context(t("ISLC kopyalanamadi", "Could not copy ISLC"))?;
+    }
+    if cfg.startup_cleanup {
+        std::fs::write(files.join("cwb-cleanup.ps1"), CLEANUP_SCRIPT)?;
+    }
+    if cfg.powershell7 {
+        std::fs::copy(cfg.work_dir.join(PWSH_ZIP), files.join(PWSH_ZIP)).context(t(
+            "PowerShell 7 kopyalanamadi",
+            "Could not copy PowerShell 7",
+        ))?;
+    }
+    if cfg.runtimes {
+        let to = files.join(RUNTIMES_DIR);
+        util::ensure_dir(&to)?;
+        for (name, _) in RUNTIMES {
+            std::fs::copy(cfg.work_dir.join(RUNTIMES_DIR).join(name), to.join(name))
+                .with_context(|| tr!("{name} kopyalanamadi", "Could not copy {name}"))?;
+        }
+    }
+    if cfg.drivers {
+        std::fs::write(files.join("cwb-drivers.ps1"), DRIVERS_SCRIPT)?;
+        std::fs::write(files.join("cwb-store-app.ps1"), tools::STORE_SCRIPT)?;
     }
     Ok(())
 }
@@ -269,7 +409,8 @@ enum Content {
         bat: String,
         script: (&'static str, &'static str),
     },
-    /// Bu programin kendisi; dosya adindan CarlUI Tools olarak acilir.
+    /// Program Files'a kurulan CarlUI Tools'un kisayolu. Program, bu exe'nin
+    /// kopyasidir; dosya adindan CarlUI Tools olarak acilir.
     Tools,
 }
 
@@ -277,7 +418,7 @@ impl Shortcut {
     pub fn file_name(&self) -> String {
         let ext = match self.content {
             Content::Script { .. } => "bat",
-            Content::Tools => "exe",
+            Content::Tools => "lnk",
         };
         format!("{}.{ext}", self.name)
     }
@@ -315,7 +456,16 @@ pub fn shortcuts(cfg: &BuildConfig, app_ids: &[String], tel_ids: &[String]) -> V
             },
         });
     }
-    if off("sys.windowsupdate") || off("sys.defender") {
+    if [
+        "sys.windowsupdate",
+        "sys.updatelock",
+        "sys.defender",
+        "sys.securitycenter",
+        "sys.smartscreen",
+    ]
+    .into_iter()
+    .any(off)
+    {
         let script = ("cwb-turn-on.ps1", TURN_ON_SCRIPT);
         list.push(Shortcut {
             id: "desktop.turnon",
@@ -358,13 +508,49 @@ pub fn stage_shortcut(s: &Shortcut, mnt: &Path) -> Result<()> {
             std::fs::write(file, bat)?;
         }
         Content::Tools => {
-            std::fs::copy(std::env::current_exe()?, file).context(t(
+            let dir = mnt.join("Program Files").join(tools::NAME);
+            let start = mnt.join(tools::START_MENU);
+            util::ensure_dir(&dir)?;
+            util::ensure_dir(&start)?;
+            std::fs::copy(
+                std::env::current_exe()?,
+                dir.join(format!("{}.exe", tools::NAME)),
+            )
+            .context(t(
                 "CarlUI Tools kopyalanamadi",
                 "Could not copy CarlUI Tools",
             ))?;
+            let link = start.join(s.file_name());
+            util::powershell(&format!(
+                "$ErrorActionPreference='Stop'; $l=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $l.TargetPath='{}'; $l.Save()",
+                util::ps_escape(&link),
+                tools::EXE
+            ))?;
+            std::fs::copy(&link, file)?;
         }
     }
     Ok(())
+}
+
+/// CarlUI Tools'u yeni Windows'un yuklu uygulamalar listesine yazar.
+pub fn register_tools(hives: &mut OfflineHives) -> Result<()> {
+    let key = tools::UNINSTALL_KEY;
+    for (name, value) in [
+        ("DisplayName", tools::NAME),
+        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
+        ("DisplayIcon", tools::EXE),
+        ("Publisher", "Carl Windows Builder"),
+        (
+            "UninstallString",
+            &format!("\"{}\" tools --uninstall", tools::EXE),
+        ),
+    ] {
+        hives.set_sz(Hive::Software, key, name, value)?;
+    }
+    let size = std::env::current_exe()?.metadata()?.len() / 1024;
+    hives.set_dword(Hive::Software, key, "EstimatedSize", size as u32)?;
+    hives.set_dword(Hive::Software, key, "NoModify", 1)?;
+    hives.set_dword(Hive::Software, key, "NoRepair", 1)
 }
 
 #[cfg(test)]
@@ -384,6 +570,19 @@ mod tests {
         cfg.islc = true;
         let all = cmd(&cfg, &update).unwrap();
         assert!(all.ends_with("ps1 -PowerPlan -Islc -UpdateOff"));
+        (cfg.startup_cleanup, cfg.powershell7) = (true, true);
+        (cfg.runtimes, cfg.drivers) = (true, true);
+        let all = cmd(&cfg, &update).unwrap();
+        assert!(
+            all.ends_with("-Islc -Cleanup -PowerShell7 -Runtimes -Drivers -UpdateOff"),
+            "{all}"
+        );
+        // Teslim servisini yalnizca kilit varken surucu betigi kapatir.
+        let locked = ["sys.updatelock".to_string()];
+        assert!(cmd(&cfg, &locked).unwrap().ends_with(" -Drivers -DeliveryOff"));
+        (cfg.startup_cleanup, cfg.powershell7) = (false, false);
+        (cfg.runtimes, cfg.drivers) = (false, false);
+        assert!(!cmd(&cfg, &locked).unwrap().contains("-DeliveryOff"));
         cfg.unattend.enabled = false;
         assert!(check(&cfg).is_err());
         // Update'i kapatmak otomatik kurulumu zorunlu kilmaz.
@@ -409,19 +608,49 @@ mod tests {
                 r#"{{"tag_name":"v1.5.7","assets":[{{"name":"notes.txt"}},{{"name":"CarlUI-Setup.exe","browser_download_url":"{url}","digest":{digest}}}]}}"#
             )
         };
+        let carlui = |json: &str| parse_release(json, CARLUI_SETUP, CARLUI_FILES);
         let url = format!("{CARLUI_FILES}v1.5.7/CarlUI-Setup.exe");
         assert_eq!(
-            parse_release(&json(&url, r#""sha256:ab12""#)),
-            Some(CarluiRelease {
+            carlui(&json(&url, r#""sha256:ab12""#)),
+            Some(Release {
                 version: "v1.5.7".into(),
                 url: url.clone(),
                 sha256: "AB12".into(),
             })
         );
-        assert!(parse_release(&json(&url, "null")).is_none());
+        assert!(carlui(&json(&url, "null")).is_none());
         let other = "https://example.com/CarlUI-Setup.exe";
-        assert!(parse_release(&json(other, r#""sha256:ab12""#)).is_none());
-        assert!(parse_release(r#"{"message":"rate limit"}"#).is_none());
+        assert!(carlui(&json(other, r#""sha256:ab12""#)).is_none());
+        assert!(carlui(r#"{"message":"rate limit"}"#).is_none());
+        // Dosya adindaki surum etiketten gelir.
+        let url = format!("{PWSH_FILES}v7.7.1/PowerShell-7.7.1-win-x64.zip");
+        let reply = format!(
+            r#"{{"tag_name":"v7.7.1","assets":[{{"name":"PowerShell-7.7.1-win-x64.zip","browser_download_url":"{url}","digest":"sha256:cd34"}}]}}"#
+        );
+        let pwsh = parse_release(&reply, "PowerShell-{v}-win-x64.zip", PWSH_FILES);
+        assert_eq!(pwsh.unwrap().sha256, "CD34");
+    }
+
+    /// Gercek indirme, yaklasik 300 MB: `cargo test -- --ignored live_programs`.
+    #[test]
+    #[ignore]
+    fn live_programs() {
+        let dir = std::env::temp_dir().join(format!("cwb-programs-{}", std::process::id()));
+        util::ensure_dir(&dir).unwrap();
+        download_powershell7(&dir).unwrap();
+        download_runtimes(&dir).unwrap();
+        assert!(dir.join(PWSH_ZIP).metadata().unwrap().len() > 50_000_000);
+        // Betik, listedeki her dosyayi adiyla bulabilmeli.
+        for (name, _) in RUNTIMES {
+            let found = name
+                .strip_prefix("vc")
+                .and_then(|n| n.split_once('_'))
+                .map_or(*name == "directx.exe", |(year, _)| {
+                    SCRIPT.contains(&format!("'{year}'"))
+                });
+            assert!(found && dir.join(RUNTIMES_DIR).join(name).is_file(), "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Gercek indirme: `cargo test -- --ignored live_carlui`.
@@ -444,7 +673,14 @@ mod tests {
 
     #[test]
     fn scripts_are_ascii() {
-        for s in [SCRIPT, BROWSER_SCRIPT, TURN_ON_SCRIPT, tools::STORE_SCRIPT] {
+        for s in [
+            SCRIPT,
+            BROWSER_SCRIPT,
+            TURN_ON_SCRIPT,
+            CLEANUP_SCRIPT,
+            DRIVERS_SCRIPT,
+            tools::STORE_SCRIPT,
+        ] {
             assert!(s.is_ascii());
         }
     }
@@ -457,7 +693,7 @@ mod tests {
             let list = shortcuts(cfg, &ids(apps), &ids(tel));
             assert!(list.iter().all(|s| match &s.content {
                 Content::Script { bat, .. } => bat.is_ascii(),
-                Content::Tools => s.file_name() == "CarlUI Tools.exe",
+                Content::Tools => s.file_name() == "CarlUI Tools.lnk",
             }));
             list.iter().map(|s| s.id).collect::<Vec<_>>()
         };
@@ -468,11 +704,32 @@ mod tests {
         assert_eq!(names(&cfg, &[], &[]), ["desktop.tools"]);
         cfg.tools = false;
         assert_eq!(names(&cfg, &["sys.edge"], &[]), ["desktop.browser"]);
-        assert_eq!(names(&cfg, &[], &["sys.defender"]), ["desktop.turnon"]);
+        for id in ["sys.defender", "sys.updatelock", "sys.smartscreen"] {
+            assert_eq!(names(&cfg, &[], &[id]), ["desktop.turnon"]);
+        }
         // Silinen servis geri acilamaz.
         cfg.purge = ids(&["sys.defender"]);
         assert!(names(&cfg, &[], &["sys.defender"]).is_empty());
         cfg.islc = true;
         assert_eq!(names(&cfg, &[], &[]), ["desktop.islc"]);
+    }
+
+    /// Tools, Program Files'a kurulur; iki kisayol yeni Windows'taki yolu gosterir.
+    #[test]
+    fn tools_are_installed_with_shortcuts() {
+        let mnt = std::env::temp_dir().join(format!("cwb-tools-{}", std::process::id()));
+        let mut cfg = BuildConfig::sample();
+        cfg.tools = true;
+        stage_shortcut(&shortcuts(&cfg, &[], &[])[0], &mnt).unwrap();
+        assert!(mnt.join(tools::EXE.trim_start_matches(r"C:\")).is_file());
+        for dir in [r"Users\Public\Desktop", tools::START_MENU] {
+            let link = mnt.join(dir).join("CarlUI Tools.lnk");
+            let target = util::powershell(&format!(
+                "(New-Object -ComObject WScript.Shell).CreateShortcut('{}').TargetPath",
+                util::ps_escape(&link)
+            ));
+            assert_eq!(target.unwrap().trim(), tools::EXE);
+        }
+        std::fs::remove_dir_all(&mnt).unwrap();
     }
 }

@@ -24,6 +24,11 @@ function Install-App($manager, $id) {
     # Adds the free license to this PC. Some apps do not need it, so a failure here is not final.
     try { [void](Wait-Operation $manager.GetFreeDeviceEntitlementAsync($id, '', '') $script:entitlement 60) } catch { }
 
+    # A failed item stays in the queue, and starting the same app again would return its old error.
+    foreach ($old in @($manager.AppInstallItems)) {
+        if ($old.ProductId -eq $id -and [string]$old.GetCurrentStatus().InstallState -in 'Error', 'Canceled') { $manager.Cancel($id) }
+    }
+
     $options = New-Object Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallOptions
     if ($manager.CanInstallForAllUsers) { $options.InstallForAllUsers = $true }
     $options.InstallInProgressToastNotificationMode = 'NoToast'
@@ -59,9 +64,30 @@ function Install-App($manager, $id) {
     }
 }
 
-# The install service needs Windows Update. Where cwb turned it off, it runs only during the installation.
+# The install service needs Windows Update. Where cwb turned it off or locked it, it works only during the installation.
 $enabled = @()
+$lifted = @()
+# Store downloads come through this service. Once disabled, it can only be started after a restart.
+$delivery = 'HKLM:\SYSTEM\CurrentControlSet\Services\DoSvc'
+if ((Get-ItemProperty $delivery -ErrorAction SilentlyContinue).Start -eq 4) {
+    try {
+        Set-ItemProperty $delivery Start 2 -Type DWord
+        if ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr') {
+            Send 'fail Store indirme servisi kapaliydi, acildi. Bilgisayari yeniden baslatip tekrar deneyin.'
+        }
+        else { Send 'fail The Store download service was off and is now on. Restart the PC and try again.' }
+    }
+    catch { Send "fail $($_.Exception.Message)" }
+    exit
+}
+$lock = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 try {
+    foreach ($value in @($lock, 'DisableWindowsUpdateAccess'), @($lock, 'DoNotConnectToWindowsUpdateInternetLocations'), @("$lock\AU", 'UseWUServer')) {
+        if ((Get-ItemProperty $value[0] -ErrorAction SilentlyContinue).($value[1]) -eq 1) {
+            Set-ItemProperty $value[0] $value[1] 0 -Type DWord
+            $lifted += , $value
+        }
+    }
     foreach ($name in 'wuauserv', 'UsoSvc') {
         $key = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -ErrorAction SilentlyContinue
         if ($key -and $key.Start -eq 4) {
@@ -69,6 +95,9 @@ try {
             [void](sc.exe config $name start= demand)
         }
     }
+
+    # A running service still has the old policy in memory.
+    if ($lifted) { Restart-Service wuauserv, InstallService -Force -ErrorAction SilentlyContinue }
 
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -94,6 +123,9 @@ try {
 }
 catch { Send "fail $((Get-Cause $_.Exception).Message)" }
 finally {
+    foreach ($value in $lifted) { Set-ItemProperty $value[0] $value[1] 1 -Type DWord }
+    # sc.exe does not wait; Stop-Service can hang here while a download is ending.
+    if ($lifted) { [void](sc.exe stop wuauserv) }
     foreach ($name in $enabled) {
         [void](sc.exe config $name start= disabled)
         [void](sc.exe stop $name)

@@ -9,19 +9,33 @@ use crate::catalog::{Action, Catalog};
 use crate::tr;
 
 /// Kaydi tamamen silinebilen servisler. Digerleri en fazla kapatilabilir:
-/// orn. wuauserv silinirse Store ve istege bagli bilesenler bir daha kurulamaz,
-/// dmwappushservice silinirse sysprep bozulur.
+/// orn. wuauserv silinirse Store ve istege bagli bilesenler bir daha kurulamaz.
+/// dmwappushservice silinince sysprep calismayabilir; kurulum etkilenmez.
 const DELETABLE_SERVICES: &[&str] = &[
+    "AJRouter",
+    "diagnosticshub.standardcollector.service",
+    "diagsvc",
     "DiagTrack",
-    "MicrosoftEdgeElevationService",
-    "WinDefend",
+    "dmwappushservice",
+    "edgeupdate",
+    "edgeupdatem",
+    "Fax",
+    "MapsBroker",
     "MDCoreSvc",
-    "WdNisSvc",
-    "WdNisDrv",
-    "WdFilter",
+    "MicrosoftEdgeElevationService",
+    "PcaSvc",
+    "SEMgrSvc",
     "Sense",
     "UsoSvc",
     "WaaSMedicSvc",
+    "WdFilter",
+    "WdNisDrv",
+    "WdNisSvc",
+    "WinDefend",
+    "wisvc",
+    "WpcMonSvc",
+    "XblAuthManager",
+    "XblGameSave",
 ];
 
 /// Kapatilmasi bile acilisi, oturumu, agi, sesi ya da kurulumu bozan servisler.
@@ -60,7 +74,6 @@ const VITAL_SERVICES: &[&str] = &[
     "RpcSs",
     "SamSs",
     "Schedule",
-    "SecurityHealthService",
     "sppsvc",
     "StateRepository",
     "SystemEventsBroker",
@@ -70,11 +83,9 @@ const VITAL_SERVICES: &[&str] = &[
     "TrustedInstaller",
     "UserManager",
     "VaultSvc",
-    "WdBoot",
     "Wcmsvc",
     "WlanSvc",
     "Winmgmt",
-    "wscsvc",
 ];
 
 /// Baska uygulamalarin ya da Windows'un kendisinin dayandigi paketler.

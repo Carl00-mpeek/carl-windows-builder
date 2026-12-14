@@ -19,15 +19,19 @@ use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-/// Pencerenin ve masaustundeki dosyanin adi.
+/// Pencerenin, kurulu programin ve kisayollarinin adi.
 pub const NAME: &str = "CarlUI Tools";
+/// cwb'nin programi yeni Windows'ta kurdugu yer.
+pub const EXE: &str = r"C:\Program Files\CarlUI Tools\CarlUI Tools.exe";
+pub const START_MENU: &str = r"ProgramData\Microsoft\Windows\Start Menu\Programs";
+pub const UNINSTALL_KEY: &str = r"Microsoft\Windows\CurrentVersion\Uninstall\CarlUI Tools";
 pub const STORE_SCRIPT: &str = include_str!("store-app.ps1");
 
 /// first-logon.ps1'deki plan.
 const PLAN: &str = "c4a71f3e-5b0d-4e86-9a52-7d1e6f08b3c9";
 const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
-/// Exe'nin adi masaustune konan kopyanin adi mi? Kopyalama sonuna " (1)" gibi
+/// Exe'nin adi yeni Windows'a kurulan kopyanin adi mi? Kopyalama sonuna " (1)" gibi
 /// bir ek koymus olabilir.
 pub fn is_tools_exe() -> bool {
     std::env::current_exe().is_ok_and(|p| {
@@ -64,14 +68,65 @@ pub fn run(user: Option<String>) -> Result<()> {
         Ok(true) => gui::open_window(NAME, [980.0, 700.0], move |ctx| Tools::new(user, ctx)),
         Ok(false) => Ok(()),
         Err(e) => {
-            rfd::MessageDialog::new()
-                .set_level(rfd::MessageLevel::Error)
-                .set_title(NAME)
-                .set_description(format!("{e:#}"))
-                .show();
+            message(rfd::MessageLevel::Error, &format!("{e:#}")).show();
             Err(e)
         }
     }
+}
+
+fn message(level: rfd::MessageLevel, text: &str) -> rfd::MessageDialog {
+    rfd::MessageDialog::new()
+        .set_level(level)
+        .set_title(NAME)
+        .set_description(text)
+}
+
+/// cwb'nin kurdugu kopyayi, kisayollarini ve uygulama listesindeki kaydini siler.
+pub fn uninstall() -> Result<()> {
+    util::detach_own_console();
+    let result = start_uninstall();
+    if let Err(e) = &result {
+        message(rfd::MessageLevel::Error, &format!("{e:#}")).show();
+    }
+    result
+}
+
+fn start_uninstall() -> Result<()> {
+    let exe = std::env::current_exe()?;
+    // Baska bir yerdeki kopya hicbir seyi silmemeli.
+    if !exe.to_string_lossy().eq_ignore_ascii_case(EXE) {
+        bail!(tr!(
+            "Yalnızca kurulu kopya kaldırılabilir: {EXE}",
+            "Only the installed copy can be removed: {EXE}"
+        ));
+    }
+    if !util::is_elevated() {
+        return util::relaunch_elevated(&format!(
+            "tools --lang {} --uninstall",
+            lang::current().code()
+        ));
+    }
+    let question = t("CarlUI Tools kaldırılsın mı?", "Remove CarlUI Tools?");
+    let answer = message(rfd::MessageLevel::Info, question)
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show();
+    if answer != rfd::MessageDialogResult::Yes {
+        return Ok(());
+    }
+    // Calisan exe silinemez; betik bu surecin kapanmasini bekler.
+    let script = format!(
+        r"Wait-Process -Id {} -Timeout 30 -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Split-Path '{EXE}'), 'C:\{START_MENU}\{NAME}.lnk', 'C:\Users\Public\Desktop\{NAME}.lnk', 'HKLM:\SOFTWARE\{UNINSTALL_KEY}' -Recurse -Force -ErrorAction SilentlyContinue",
+        std::process::id()
+    );
+    Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        // Acik klasor silinemez.
+        .current_dir(r"C:\Windows")
+        .creation_flags(util::CREATE_NO_WINDOW)
+        .spawn()
+        .context("powershell.exe")?;
+    Ok(())
 }
 
 fn is_sid(s: &str) -> bool {
@@ -106,6 +161,11 @@ extern "system" {
 #[link(name = "user32")]
 extern "system" {
     fn SystemParametersInfoW(action: u32, number: u32, data: *mut c_void, flags: u32) -> i32;
+}
+
+#[link(name = "shell32")]
+extern "system" {
+    fn SHGetSetSettings(state: *mut u32, mask: u32, set: i32);
 }
 
 // Windows bu sabitleri 32 bitten isaretli genisletir.
@@ -256,6 +316,10 @@ impl Registry {
     }
 
     fn apply(&self, s: &Setting, on: bool) -> Result<()> {
+        // Kayit defterinden once: ayni degeri gorurse Gezgin'e haber vermez.
+        if s.id == EXTENSIONS {
+            show_extensions_now(on);
+        }
         for v in s.values {
             self.write(v.root, v.key, v.name, if on { v.on } else { v.off })?;
         }
@@ -272,6 +336,16 @@ fn set_mouse_now(on: bool) {
     let mut v: [i32; 3] = if on { [6, 10, 1] } else { [0, 0, 0] };
     // SAFETY: SPI_SETMOUSE uc tam sayi okur.
     unsafe { SystemParametersInfoW(SPI_SETMOUSE, 0, v.as_mut_ptr().cast(), 0) };
+}
+
+/// Acik Dosya Gezgini pencerelerini de yeniler.
+fn show_extensions_now(on: bool) {
+    const SSF_SHOWEXTENSIONS: u32 = 2;
+    // SHELLSTATE'ten buyuk; fShowExtensions ilk sayinin ikinci bitidir.
+    let mut state = [0u32; 16];
+    state[0] = u32::from(on) << 1;
+    // SAFETY: yalnizca maskedeki alan okunur ve dizi yapidan buyuktur.
+    unsafe { SHGetSetSettings(state.as_mut_ptr(), SSF_SHOWEXTENSIONS, 1) };
 }
 
 // ---- Performans ayarlari ----
@@ -304,6 +378,7 @@ struct Setting {
 }
 
 const MOUSE: &str = "mouse";
+const EXTENSIONS: &str = "file-extensions";
 const MOUSE_KEY: &str = r"Control Panel\Mouse";
 
 const SETTINGS: &[Setting] = &[
@@ -410,6 +485,25 @@ const SETTINGS: &[Setting] = &[
                 off: Data::Text("0"),
             },
         ],
+    },
+    Setting {
+        id: EXTENSIONS,
+        name: ("Dosya uzantılarını göster", "Show file extensions"),
+        info: (
+            "Dosya adlarının sonunda .exe, .txt ve .jpg gibi uzantılar görünür. Resim ya da belge gibi görünen zararlı bir .exe daha kolay fark edilir.",
+            "File names end with their extension, such as .exe, .txt or .jpg. A harmful .exe that looks like a picture or document is easier to notice.",
+        ),
+        default: Some(false),
+        game: None,
+        when: When::Now,
+        group: Group::System,
+        values: &[Value {
+            root: Root::User,
+            key: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            name: "HideFileExt",
+            on: Data::Number(0),
+            off: Data::Number(1),
+        }],
     },
     Setting {
         id: "transparency",
