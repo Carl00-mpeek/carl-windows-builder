@@ -25,7 +25,7 @@ pub fn version(wim: &Path, index: u32) -> Result<(WinVersion, &'static str)> {
             util::ensure_dir(parent)?;
         }
     }
-    extract(wim, index, &dir.0).context(t(
+    extract(wim, index, &dir.0, &FILES).context(t(
         "ISO'daki Windows surumu okunamadi",
         "Could not read the Windows version in the ISO",
     ))?;
@@ -106,7 +106,8 @@ fn proc(module: Handle, name: &CStr) -> Result<*mut c_void> {
     Ok(p)
 }
 
-fn extract(wim: &Path, index: u32, dir: &Path) -> Result<()> {
+/// `files`'i imajdan `dir` altina cikarir; hedef klasorler var olmalidir.
+pub fn extract(wim: &Path, index: u32, dir: &Path, files: &[&str]) -> Result<()> {
     let dll = wide(Path::new("wimgapi.dll"));
     // SAFETY: imzalar wimgapi.h ile ayni; metinler NUL ile biter ve cagri
     // boyunca yasar; acilan her tutamac bu blokta kapatilir.
@@ -141,7 +142,7 @@ fn extract(wim: &Path, index: u32, dir: &Path) -> Result<()> {
             check(set_temp(file, wide(dir).as_ptr()) != 0)?;
             let image = load(file, index);
             check(!image.is_null()).with_context(|| tr!("{index}. surum", "Edition {index}"))?;
-            let result = FILES.iter().try_for_each(|name| {
+            let result = files.iter().try_for_each(|name| {
                 let from = wide(Path::new(&format!(r"\{name}")));
                 let to = wide(&dir.join(name));
                 check(extract_path(image, from.as_ptr(), to.as_ptr(), 0) != 0)

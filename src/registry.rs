@@ -218,23 +218,17 @@ impl OfflineHives {
 
     /// Servis Start tipini ayarlar (0 Boot,1 System,2 Auto,3 Manual,4 Disabled).
     pub fn set_service_start(&mut self, service: &str, start: u32) -> Result<()> {
-        self.load(Hive::System)?;
-        let key = self.service_key(service);
-        util::run(
-            "reg",
-            &[
-                "add",
-                &key,
-                "/v",
-                "Start",
-                "/t",
-                "REG_DWORD",
-                "/d",
-                &start.to_string(),
-                "/f",
-            ],
-        )?;
-        Ok(())
+        let key = format!(r"ControlSet001\Services\{service}");
+        let Err(e) = self.set_dword(Hive::System, &key, "Start", start) else {
+            return Ok(());
+        };
+        // DPS ve TrkWks gibi bazi servisler yoneticiye salt okunurdur.
+        let path = format!(r"{}\{key}", Hive::System.mount_name());
+        if access::set_dword(access::HKLM, &path, "Start", start) {
+            Ok(())
+        } else {
+            Err(e)
+        }
     }
 
     /// Bir degeri okur (ham veri metni). Yoksa None.
@@ -386,7 +380,7 @@ pub fn describe(hive: Hive) -> &'static str {
 #[allow(dead_code)]
 pub type ValueCache = HashMap<String, String>;
 
-/// Silinecek anahtarin sahipligini ve tam yetkisini alir.
+/// Yoneticiye kapali anahtarlara erisim.
 mod access {
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
@@ -440,6 +434,25 @@ mod access {
             access: u32,
             out: *mut Handle,
         ) -> i32;
+        fn RegCreateKeyExW(
+            key: Handle,
+            path: *const u16,
+            reserved: u32,
+            class: *const u16,
+            options: u32,
+            access: u32,
+            security: *const c_void,
+            out: *mut Handle,
+            created: *mut u32,
+        ) -> i32;
+        fn RegSetValueExW(
+            key: Handle,
+            name: *const u16,
+            reserved: u32,
+            kind: u32,
+            data: *const u8,
+            len: u32,
+        ) -> i32;
         fn RegSetKeySecurity(key: Handle, what: u32, descriptor: *const c_void) -> i32;
         fn RegEnumKeyExW(
             key: Handle,
@@ -461,8 +474,41 @@ mod access {
     /// Anahtari ve alt anahtarlarini Administrators grubuna acar. Hatalari
     /// bildirmez; cagiran, anahtarin silinip silinmedigine bakar.
     pub fn take(root: Handle, path: &str) {
-        allow_take_ownership();
+        enable_privilege("SeTakeOwnershipPrivilege");
         open_tree(root, path);
+    }
+
+    /// Anahtarin izinlerini degistirmeden DWORD yazar: geri yukleme ayricaligi
+    /// yazarken izinlere bakmaz. Anahtar var olmalidir.
+    pub fn set_dword(root: Handle, path: &str, name: &str, value: u32) -> bool {
+        const BACKUP_RESTORE: u32 = 4;
+        const KEY_WRITE: u32 = 0x2_0006;
+        const REG_DWORD: u32 = 4;
+        enable_privilege("SeBackupPrivilege");
+        enable_privilege("SeRestorePrivilege");
+        let (path, name) = (wide(path), wide(name));
+        let data = value.to_le_bytes();
+        let mut key = null_mut();
+        // SAFETY: metinler sifirla biter, tamponlar cagri boyunca gecerli, anahtar kapatilir.
+        unsafe {
+            if RegCreateKeyExW(
+                root,
+                path.as_ptr(),
+                0,
+                null(),
+                BACKUP_RESTORE,
+                KEY_WRITE,
+                null(),
+                &mut key,
+                null_mut(),
+            ) != 0
+            {
+                return false;
+            }
+            let code = RegSetValueExW(key, name.as_ptr(), 0, REG_DWORD, data.as_ptr(), 4);
+            RegCloseKey(key);
+            code == 0
+        }
     }
 
     fn open_tree(root: Handle, path: &str) {
@@ -479,7 +525,7 @@ mod access {
         }
     }
 
-    fn allow_take_ownership() {
+    fn enable_privilege(name: &str) {
         const ADJUST_PRIVILEGES: u32 = 0x20;
         const ENABLED: u32 = 2;
         let mut privilege = Privilege {
@@ -487,7 +533,7 @@ mod access {
             luid: [0; 2],
             attributes: ENABLED,
         };
-        let name = wide("SeTakeOwnershipPrivilege");
+        let name = wide(name);
         let mut token = null_mut();
         // SAFETY: tamponlar cagri boyunca gecerli, token kapatilir.
         unsafe {
@@ -584,6 +630,65 @@ mod access {
             take(HKCU, &path);
             assert!(reg(&["delete", &key, "/f"]));
             assert!(!reg(&["query", &key]));
+        }
+
+        /// Katalogdaki butun servisler, gercek bir imajin SYSTEM kaydinda
+        /// ayarlanabilmeli ve izinleri ayni kalmali. Yonetici ve CWB_TEST_WIM
+        /// (install.wim yolu) ister: `cargo test -- --ignored live_locked_services`.
+        #[test]
+        #[ignore]
+        fn live_locked_services() {
+            use crate::registry::{Hive, OfflineHives};
+            let wim = std::path::PathBuf::from(std::env::var("CWB_TEST_WIM").unwrap());
+            let dir = std::env::var_os("CWB_TEST_DIR").map_or_else(std::env::temp_dir, Into::into);
+            let mnt = dir.join(format!("cwb-hive-{}", std::process::id()));
+            let file = Hive::System.file_path(&mnt);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let name = r"Windows\System32\config\SYSTEM";
+            crate::peek::extract(&wim, 1, &mnt, &[name]).unwrap();
+            let mut hives = OfflineHives::new(&mnt);
+            hives.load(Hive::System).unwrap();
+            let catalog: serde_json::Value =
+                serde_json::from_str(include_str!("../catalogs/telemetry.json")).unwrap();
+            let mut services = Vec::new();
+            find_services(&catalog, &mut services);
+            assert!(services.iter().any(|s| s == "DPS"));
+            let mut locked = 0;
+            for s in services {
+                if !hives.service_exists(&s) {
+                    continue;
+                }
+                let key = hives.service_key(&s);
+                let full = key.replacen("HKLM", "HKEY_LOCAL_MACHINE", 1);
+                let sddl = format!("(Get-Acl 'Registry::{full}').Sddl");
+                let before = crate::util::powershell(&sddl).unwrap();
+                let plain = ["add", &key, "/v", "cwb", "/d", "1", "/f"];
+                if !capture("reg", &plain).unwrap().status.success() {
+                    locked += 1;
+                    println!("locked: {s}");
+                }
+                hives.set_service_start(&s, 3).unwrap();
+                hives.set_service_start(&s, 4).unwrap();
+                let sub = format!(r"ControlSet001\Services\{s}");
+                let start = hives.read_dword(Hive::System, &sub, "Start");
+                assert_eq!(start, Some(4), "{s}");
+                assert_eq!(crate::util::powershell(&sddl).unwrap(), before, "{s}");
+            }
+            println!("locked services: {locked}");
+            hives.unload_all().unwrap();
+            std::fs::remove_dir_all(&mnt).unwrap();
+        }
+
+        fn find_services(value: &serde_json::Value, found: &mut Vec<String>) {
+            use serde_json::Value;
+            if let Some(name) = value["service"].as_str() {
+                found.push(name.to_string());
+            }
+            match value {
+                Value::Array(list) => list.iter().for_each(|v| find_services(v, found)),
+                Value::Object(map) => map.values().for_each(|v| find_services(v, found)),
+                _ => {}
+            }
         }
     }
 }

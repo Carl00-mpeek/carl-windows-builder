@@ -23,7 +23,6 @@ Get the latest version from the
 
 | File | Use |
 |---|---|
-| `cwb-setup-x64.exe` | Installer |
 | `cwb-portable-x64.exe` | Single file, no installation |
 | `cwb-portable-x64.zip` | Portable version with the catalogs, READMEs and license texts |
 
@@ -31,8 +30,7 @@ The files are not code-signed, so Windows SmartScreen may show a warning.
 
 **Updates:** each time cwb opens, it checks GitHub once for a newer version. If there is one,
 a bar at the top says so. Press **Update**: cwb downloads the new version, checks its SHA-256 hash
-against GitHub, installs it and opens again. The installed version runs its installer silently
-(Windows asks for administrator permission); the portable version replaces its files in place.
+against GitHub, replaces its own files and opens again.
 
 ## What it does
 

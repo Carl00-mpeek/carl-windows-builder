@@ -22,7 +22,6 @@ Son sürüm [Releases sayfasında](https://github.com/Carl00-mpeek/carl-windows-
 
 | Dosya | Kullanım |
 |---|---|
-| `cwb-setup-x64.exe` | Kurulum dosyası |
 | `cwb-portable-x64.exe` | Tek dosya, kurulum gerekmez |
 | `cwb-portable-x64.zip` | Kataloglar, README'ler ve lisans metinleriyle birlikte taşınabilir sürüm |
 
@@ -30,8 +29,7 @@ Dosyalarda kod imzası yok, bu yüzden Windows SmartScreen uyarı gösterebilir.
 
 **Güncelleme:** cwb her açılışta GitHub'a bir kez bakar. Yeni sürüm varsa üstte bir bildirim
 çıkar. **Güncelle**'ye basınca cwb yeni sürümü indirir, SHA-256 özetini GitHub'dakiyle karşılaştırır,
-kurar ve yeniden açılır. Kurulu sürümde kurucu sessizce çalışır (Windows yönetici izni sorar),
-taşınabilir sürümde dosyalar yerinde değişir.
+kendi dosyalarını yeniler ve yeniden açılır.
 
 ## Neler yapar
 
