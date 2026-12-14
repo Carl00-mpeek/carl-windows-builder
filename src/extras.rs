@@ -579,7 +579,9 @@ mod tests {
         );
         // Teslim servisini yalnizca kilit varken surucu betigi kapatir.
         let locked = ["sys.updatelock".to_string()];
-        assert!(cmd(&cfg, &locked).unwrap().ends_with(" -Drivers -DeliveryOff"));
+        assert!(cmd(&cfg, &locked)
+            .unwrap()
+            .ends_with(" -Drivers -DeliveryOff"));
         (cfg.startup_cleanup, cfg.powershell7) = (false, false);
         (cfg.runtimes, cfg.drivers) = (false, false);
         assert!(!cmd(&cfg, &locked).unwrap().contains("-DeliveryOff"));
@@ -648,7 +650,10 @@ mod tests {
                 .map_or(*name == "directx.exe", |(year, _)| {
                     SCRIPT.contains(&format!("'{year}'"))
                 });
-            assert!(found && dir.join(RUNTIMES_DIR).join(name).is_file(), "{name}");
+            assert!(
+                found && dir.join(RUNTIMES_DIR).join(name).is_file(),
+                "{name}"
+            );
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

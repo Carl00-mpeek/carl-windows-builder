@@ -1847,10 +1847,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 ),
             ),
             (f.islc, "ISLC"),
-            (
-                f.startup_cleanup,
-                t("Açılış temizliği", "Startup cleanup"),
-            ),
+            (f.startup_cleanup, t("Açılış temizliği", "Startup cleanup")),
             (f.drivers, t("Eksik sürücüler", "Missing drivers")),
             (f.runtimes, "Visual C++, DirectX"),
             (f.powershell7, "PowerShell 7"),
