@@ -108,10 +108,10 @@ sonra istediğiniz öğeyi açıp kapatın.
 |---|---|---|
 | Edge, Store ve Xbox dahil listedeki uygulamalar | Kaldırılır | WordPad, Paint, Windows Media Player ve PowerShell ISE dışında kaldırılır |
 | Listedeki sistem uygulamaları | Yüz ve parmak izi kurulumu dışında kurulmaz | Yüz ve parmak izi kurulumu dışında kurulmaz |
-| Windows Update | Kapalı | Kapalı |
+| Windows Update | Kapalı | Kapalı; güncellemeyi başlatan servisler ve görevler silinir |
 | Defender | Açık | Güvenlik Merkezi ile birlikte kapalı |
-| OneDrive | Açık | Kapalı |
-| Telemetri, reklam ve öneriler | Hepsi kapalı | Recall ve Edge öğeleri dışında kapalı |
+| OneDrive | Açık | Kapalı; kurulum dosyası silinir |
+| Telemetri, reklam ve öneriler | Hepsi kapalı | Recall ve Edge öğeleri dışında kapalı; DiagTrack servisi, `CompatTelRunner.exe` ve `DeviceCensus.exe` silinir |
 | SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler | Değişmez | Kapalı; Windows Update kilitlenir |
 | DiagTrack, Update Orchestrator, Edge Update, Faks ve Haritalar gibi gereksiz servisler | Değişmez | Silinir; geri alınamaz |
 | .exe gibi dosya uzantıları | Windows'taki gibi gizli | Görünür |
@@ -136,9 +136,16 @@ da NVIDIA Denetim Masası kurulur. Diğer aygıtlar donanım kimliğiyle Microso
 aranır. Yalnızca NVIDIA ya da Microsoft imzalı dosyalar kurulur. Sürücüsü
 olan aygıtlara dokunulmaz. Windows Update kapalı kalır.
 
-Eksik kalmayınca ya da üç denemeden sonra görev kendini kaldırır. Günlüğü
+Arama, indirme ya da NVIDIA kurulumu hata verirse eksik aygıtlar yeniden başlatma beklenmeden 5, 10
+ve 15 dakika sonra yeniden denenir. Yine eksik kalan olursa sonraki açılışta denenir. Eksik
+kalmayınca ya da üç açılıştan sonra görev kendini kaldırır. Günlüğü
 `C:\Windows\Setup\Files\cwb-drivers.log` dosyasıdır. Windows'ta ağ kartının sürücüsü yoksa internet
 olmaz ve bir şey indirilemez: o sürücüyü kendiniz kurun, kalanı sonraki açılışta kurulur.
+
+Sürücüler bitince her ekran, kullanılan çözünürlükteki en yüksek yenileme hızına (Hz) bir kez alınır
+ve görüntünün iyi olup olmadığı sorulur. 20 saniye içinde yanıt gelmezse eski hıza dönülür ve sonraki
+oturum açılışında yeniden denenir, en çok üç kez. Sonra görev ve betik kendini siler. Yalnızca günlüğü
+kalır: `C:\Windows\Setup\Files\cwb-refresh.log`.
 
 ## Yeni masaüstündeki dosyalar
 
@@ -165,7 +172,7 @@ menüsündedir, Ayarlar > Uygulamalar'dan kaldırılabilir.
 
 Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
 CarlUI Performance'ta Store'un indirme servisi de kapalıdır: CarlUI Tools ilk seferde onu açar ve
-bilgisayarı yeniden başlatmanızı ister.
+kurulumu yine de dener. Yalnızca kurulum hata verirse bilgisayarı yeniden başlatmanızı ister.
 
 ## Önerilen ISLC ayarları
 
@@ -212,7 +219,7 @@ bu bilgisayarda açar. Çıktı dilini `--lang tr` ya da `--lang en` ile seçebi
 | `edition_index` | İşlenecek sürüm, bkz. `cwb editions` |
 | `keep_single_edition` | Yalnızca o sürümü bırakır, ISO küçülür |
 | `apps_preset`, `remove_apps` | `"recommended"`, `"carlui-recommend"` ya da `"carlui-performance"` ve/veya `cwb apps` listesinden tek tek id'ler |
-| `telemetry_preset`, `telemetry` | Aynısı, `cwb telemetry` listesi için |
+| `telemetry_preset`, `telemetry` | Aynısı, `cwb telemetry` listesi için. `"carlui-performance"`, `catalogs/telemetry.json` içinde `remove` altındaki öğeleri kaldırır da |
 | `purge` | Kapatmak yerine kaldırılacak öğeler, örn. `"sys.defender"` |
 | `latest_update` | Son toplu güncellemeyi indirip ekler |
 | `update_kb` | `latest_update` ile: en yenisi yerine bu güncellemeyi ekler, örn. `"KB5066791"` |
@@ -224,7 +231,7 @@ bu bilgisayarda açar. Çıktı dilini `--lang tr` ya da `--lang en` ile seçebi
 | `startup_cleanup` | Her açılıştan 30 saniye sonra eski geçici dosyaları siler. `unattend` gerekir |
 | `powershell7` | PowerShell 7'yi indirip ekler. `unattend` gerekir |
 | `runtimes` | Visual C++ 2005-2022 ve DirectX Haziran 2010'u indirip ekler. `unattend` gerekir |
-| `drivers` | Yeni Windows'ta eksik sürücüleri bulup kurar. `unattend` gerekir |
+| `drivers` | Yeni Windows'ta eksik sürücüleri bulup kurar, sonra ekranları en yüksek hızına alır. `unattend` gerekir |
 | `tools` | CarlUI Tools'u yeni Windows'a kurar. Store kaldırılınca her zaman eklenir |
 | `cleanup_resetbase`, `recompress` | İmaj temizliği ve `"max"` ya da `"recovery"` sıkıştırma |
 | `unattend` | `autounattend.xml` seçenekleri |

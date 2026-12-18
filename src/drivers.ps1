@@ -11,11 +11,19 @@ $curl = "$env:SystemRoot\System32\curl.exe"
 $catalog = 'https://www.catalog.update.microsoft.com'
 $build = [Environment]::OSVersion.Version.Build
 $maxRuns = 3
+# Minutes to wait before each further round when something failed.
+$waits = 5, 10, 15
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 
 function Write-Log($text) {
     Add-Content (Join-Path $PSScriptRoot 'cwb-drivers.log') ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $text)
+}
+
+# Something failed that can work a few minutes later, so another round is worth it.
+function Write-Problem($text) {
+    $script:trouble = $true
+    Write-Log "error: $text"
 }
 
 # Windows' own call for one hardware ID. "pnputil /install" would also put the package on devices that
@@ -26,7 +34,7 @@ public static extern bool UpdateDriverForPlugAndPlayDevicesW(IntPtr window, stri
 '@
 
 # The catalog sometimes answers with an error page; $expected tells a real answer from that.
-function Get-Page($url, $body, $expected = '.') {
+function Get-Page($url, $body, $expected = '.', $tries = 4) {
     $options = @{ Uri = $url; UseBasicParsing = $true; TimeoutSec = 60 }
     if ($body) { $options.Method = 'Post'; $options.Body = $body }
     for ($try = 1; $true; $try++) {
@@ -36,7 +44,7 @@ function Get-Page($url, $body, $expected = '.') {
             throw "unexpected answer from $url"
         }
         catch {
-            if ($try -ge 4) { throw }
+            if ($try -ge $tries) { throw }
             Start-Sleep -Seconds (10 * $try)
         }
     }
@@ -66,6 +74,7 @@ function Get-NvidiaCard {
     }
 }
 
+# True: leave the card alone until Windows has restarted.
 function Install-Nvidia($card) {
     $device = [regex]::Match($card.PNPDeviceID, 'DEV_([0-9A-F]{4})').Groups[1].Value
     # A notebook or desktop card is told apart by its device number.
@@ -79,19 +88,25 @@ function Install-Nvidia($card) {
 
     Write-Log "NVIDIA driver $($driver.Version) for device $device"
     $setup = Join-Path $root 'nvidia.exe'
-    Save-File $driver.DownloadURLAdmin $setup
-    if (-not (Test-Signature $setup 'NVIDIA Corporation')) { throw 'the NVIDIA installer is not signed by NVIDIA' }
+    # A complete download from an earlier failed round is used again.
+    if (-not (Test-Path $setup) -or -not (Test-Signature $setup 'NVIDIA Corporation')) {
+        Save-File $driver.DownloadURLAdmin $setup
+        if (-not (Test-Signature $setup 'NVIDIA Corporation')) { throw 'the NVIDIA installer is not signed by NVIDIA' }
+    }
     $process = Start-Process $setup '-s -noreboot -noeula Display.Driver HDAudio.Driver PhysX' -PassThru
-    if (-not $process.WaitForExit(1800000)) { throw 'the NVIDIA installer did not finish in 30 minutes' }
-    Write-Log "NVIDIA installer finished with code $($process.ExitCode)"
-    Remove-Item $setup, "$env:SystemDrive\NVIDIA\DisplayDriver" -Recurse -Force -ErrorAction SilentlyContinue
+    # It may still be working, so do not start a second one next to it.
+    if (-not $process.WaitForExit(1800000)) { Write-Log 'error: the NVIDIA installer did not finish in 30 minutes'; return $true }
+    Remove-Item "$env:SystemDrive\NVIDIA\DisplayDriver" -Recurse -Force -ErrorAction SilentlyContinue
     # 1: installed, but Windows has to restart.
-    $process.ExitCode -in 0, 1
+    if ($process.ExitCode -notin 0, 1) { throw "the NVIDIA installer failed with code $($process.ExitCode)" }
+    Write-Log "NVIDIA installer finished with code $($process.ExitCode)"
+    Remove-Item $setup -Force -ErrorAction SilentlyContinue
+    $true
 }
 
 # Catalog rows for one hardware ID, best match first.
-function Find-Driver($hardwareId) {
-    $html = Get-Page "$catalog/Search.aspx?q=$([uri]::EscapeDataString($hardwareId))" $null '_R\d+"|did not find any results'
+function Find-Driver($hardwareId, $tries) {
+    $html = Get-Page "$catalog/Search.aspx?q=$([uri]::EscapeDataString($hardwareId))" $null '_R\d+"|did not find any results' $tries
     $rows = foreach ($row in [regex]::Matches($html, '(?s)<tr id="([0-9a-f\-]{36})_R\d+".*?</tr>')) {
         $cells = @([regex]::Matches($row.Value, '(?s)<td.*?</td>') | ForEach-Object {
                 [Net.WebUtility]::HtmlDecode(($_.Value -replace '(?s)<[^>]+>', ' ')).Trim() -replace '\s+', ' '
@@ -118,7 +133,6 @@ function Install-Update($row) {
     # Many rows lead to the same package.
     $links = @($links | Where-Object { $_ -notin $script:done })
     if (-not $links) { return $false }
-    $script:done += $links
 
     $folder = Join-Path $root $row.Id
     [void](New-Item $folder -ItemType Directory -Force)
@@ -132,6 +146,8 @@ function Install-Update($row) {
     Write-Log "installing $($row.Title)"
     # Only adds the package to the driver store; no device changes yet.
     & "$env:SystemRoot\System32\pnputil.exe" /add-driver "$folder\*.inf" /subdirs | Out-Null
+    # Only now: a package that could not be downloaded may be tried again.
+    $script:done += $links
     $infs = @(Get-ChildItem $folder -Recurse -Filter *.inf)
     foreach ($device in Get-MissingDevice) {
         foreach ($inf in $infs) {
@@ -152,15 +168,19 @@ function Install-FromCatalog($device) {
     $ids = @($device.HardwareID | Where-Object { $_ -match 'DEV_|PID_|^ACPI\\|^HDAUDIO\\' }) +
         @($device.CompatibleID | Where-Object { $_ -match 'DEV_|PID_' }) | Select-Object -Unique -First 8
     $tried = @()
+    $tries = 4
     foreach ($id in $ids) {
-        foreach ($row in (Find-Driver $id | Where-Object { $_.Id -notin $tried } | Select-Object -First 3)) {
+        # A failed search must not cost the device its other IDs, but only the first one is worth the long wait.
+        try { $rows = @(Find-Driver $id $tries) }
+        catch { Write-Problem $_.Exception.Message; $tries = 1; continue }
+        foreach ($row in ($rows | Where-Object { $_.Id -notin $tried } | Select-Object -First 3)) {
             $tried += $row.Id
             try {
                 if (-not (Install-Update $row)) { continue }
                 Start-Sleep -Seconds 3
                 if ($device.PNPDeviceID -notin @(Get-MissingDevice).PNPDeviceID) { return $true }
             }
-            catch { Write-Log "error: $($_.Exception.Message)" }
+            catch { Write-Problem $_.Exception.Message }
         }
         if ($tried.Count -ge 6) { break }
     }
@@ -194,6 +214,8 @@ function Complete-Work {
     }
     Remove-Item $root, $countFile -Recurse -Force -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    # If nobody is signed in, it starts at the next sign-in.
+    Start-ScheduledTask -TaskName 'cwb-refresh' -ErrorAction SilentlyContinue
     Write-Log 'finished'
 }
 
@@ -211,30 +233,40 @@ $run = 1 + [int](Get-Content $countFile -ErrorAction SilentlyContinue | Select-O
 Set-Content $countFile $run
 [void](New-Item $root -ItemType Directory -Force)
 
-# A new driver can reveal more devices, so look again after each pass.
-$failed = @()
+# Cards whose new driver is waiting for a restart.
+$restart = @()
 $done = @()
-for ($pass = 1; $pass -le 3; $pass++) {
-    $devices = @(Get-MissingDevice | Where-Object { $_.PNPDeviceID -notin $failed })
-    if (-not $devices) { break }
-    $cards = @($devices | Where-Object { $_.PNPDeviceID -in @(Get-NvidiaCard).PNPDeviceID })
-    if ($cards) {
-        $installed = $false
-        try { $installed = Install-Nvidia $cards[0] } catch { Write-Log "error: $($_.Exception.Message)" }
-        Start-Sleep -Seconds 5
-        if ($installed) {
-            # The card may need a restart now; the catalog is only for a failed installation.
-            $failed += $cards.PNPDeviceID
-            $devices = @($devices | Where-Object { $_.PNPDeviceID -notin $cards.PNPDeviceID })
+for ($round = 0; $true; $round++) {
+    $trouble = $false
+    $failed = @()
+    # A new driver can reveal more devices, so look again after each pass.
+    for ($pass = 1; $pass -le 3; $pass++) {
+        $devices = @(Get-MissingDevice | Where-Object { $_.PNPDeviceID -notin ($failed + $restart) })
+        if (-not $devices) { break }
+        $cards = @($devices | Where-Object { $_.PNPDeviceID -in @(Get-NvidiaCard).PNPDeviceID })
+        if ($cards) {
+            $installed = $false
+            try { $installed = Install-Nvidia $cards[0] } catch { Write-Problem $_.Exception.Message }
+            Start-Sleep -Seconds 5
+            if ($installed) {
+                # The catalog is only for a failed installation.
+                $restart += $cards.PNPDeviceID
+                $devices = @($devices | Where-Object { $_.PNPDeviceID -notin $cards.PNPDeviceID })
+            }
+        }
+        foreach ($device in $devices) {
+            # An earlier package may have fixed this one too.
+            if ($device.PNPDeviceID -notin @(Get-MissingDevice).PNPDeviceID) { continue }
+            Write-Log "missing: $($device.Name) [$($device.PNPDeviceID)]"
+            try { $fixed = Install-FromCatalog $device } catch { $fixed = $false; Write-Problem $_.Exception.Message }
+            if (-not $fixed) { $failed += $device.PNPDeviceID }
         }
     }
-    foreach ($device in $devices) {
-        # An earlier package may have fixed this one too.
-        if ($device.PNPDeviceID -notin @(Get-MissingDevice).PNPDeviceID) { continue }
-        Write-Log "missing: $($device.Name) [$($device.PNPDeviceID)]"
-        try { $fixed = Install-FromCatalog $device } catch { $fixed = $false; Write-Log "error: $($_.Exception.Message)" }
-        if (-not $fixed) { $failed += $device.PNPDeviceID }
-    }
+    # Without an error the catalog simply has no driver, and asking again now would not help.
+    $open = @(Get-MissingDevice | Where-Object { $_.PNPDeviceID -notin $restart })
+    if (-not $open -or -not $trouble -or $round -ge $waits.Count) { break }
+    Write-Log "$($open.Count) still missing after an error, next round in $($waits[$round]) minutes"
+    Start-Sleep -Seconds (60 * $waits[$round])
 }
 
 if (Test-PanelMissing) { Install-Panel }

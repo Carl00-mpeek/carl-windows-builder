@@ -224,7 +224,7 @@ impl Form {
         let id = carlui_id(performance);
         self.removed = preset(apps, id);
         self.privacy = preset(privacy, id);
-        self.purge.clear();
+        self.purge = preset_remove(privacy, id);
         self.power_plan = performance;
         self.islc = performance;
         self.startup_cleanup = performance;
@@ -280,7 +280,7 @@ impl Form {
         let id = carlui_id(performance);
         self.removed == preset(apps, id)
             && self.privacy == preset(privacy, id)
-            && self.purge.is_empty()
+            && self.purge == preset_remove(privacy, id)
             && self.unattend
             // CarlUI ikisinde de var, kalanlar yalnizca Performance'ta.
             && self.carlui
@@ -351,7 +351,10 @@ impl Form {
                 .into_iter()
                 .chain(cfg.purge.iter().cloned())
                 .collect(),
-            purge: cfg.purge.into_iter().collect(),
+            purge: crate::preset_remove(privacy, &cfg.telemetry_preset)
+                .into_iter()
+                .chain(cfg.purge)
+                .collect(),
             updates_dir: show(cfg.updates_dir),
             carlui: cfg.carlui || cfg.carlui_setup.is_some(),
             carlui_setup: show(cfg.carlui_setup),
@@ -1272,11 +1275,11 @@ impl App {
             t("Hazır seçenekler", "Presets"),
             t(
                 "Recommend: listedeki bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.
-Performance: listedeki uygulamalar kaldırılır; WordPad, Paint, Windows Media Player ve PowerShell ISE kalır. Windows Update, Defender, Güvenlik Merkezi, OneDrive ve telemetri kapatılır. Ayrıca Windows Update kilitlenir; SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler kapatılır, gereksiz servisler geri alınamayacak şekilde silinir, oyun ve klavye ayarları uygulanır. CarlUI - Performance güç planı, ISLC, açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücülerin kurulumu eklenir.
+Performance: listedeki uygulamalar kaldırılır; WordPad, Paint, Windows Media Player ve PowerShell ISE kalır. Windows Update, Defender, Güvenlik Merkezi, OneDrive ve telemetri kapatılır; Update'i başlatan servislerle görevler, OneDrive'ın kurulum dosyası ve telemetri programları silinir. Ayrıca Windows Update kilitlenir; SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler kapatılır, gereksiz servisler geri alınamayacak şekilde silinir, oyun ve klavye ayarları uygulanır. CarlUI - Performance güç planı, ISLC, açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücülerin kurulumu eklenir.
 İkisinde de Edge ve Microsoft Store kaldırılır ve CarlUI'nin son sürümü kurulur. Klasik Not Defteri ve Windows Fotoğraf Görüntüleyicisi kalır; resim, video, PDF ve Office dosyaları CarlUI uygulamalarıyla açılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.
 Seçtikten sonra her şeyi bu sayfadan ve Sistem, Kurulum sayfalarından değiştirebilirsiniz.",
                 "Recommend: all apps in the list are removed, Windows Update and all telemetry are turned off, Defender stays on.
-Performance: the apps in the list are removed; WordPad, Paint, Windows Media Player and PowerShell ISE stay. Windows Update, Defender, Security Center, OneDrive and telemetry are turned off. Windows Update is also locked; SmartScreen, memory integrity, hibernation, the search index, location, Xbox and rarely used services are turned off, unneeded services are deleted for good, and game and keyboard settings are applied. The CarlUI - Performance power plan, ISLC, startup cleanup, PowerShell 7, Visual C++ and DirectX, and installation of missing drivers are added.
+Performance: the apps in the list are removed; WordPad, Paint, Windows Media Player and PowerShell ISE stay. Windows Update, Defender, Security Center, OneDrive and telemetry are turned off; the services and tasks that start updates, the OneDrive setup file and the telemetry programs are deleted. Windows Update is also locked; SmartScreen, memory integrity, hibernation, the search index, location, Xbox and rarely used services are turned off, unneeded services are deleted for good, and game and keyboard settings are applied. The CarlUI - Performance power plan, ISLC, startup cleanup, PowerShell 7, Visual C++ and DirectX, and installation of missing drivers are added.
 Both remove Edge and the Microsoft Store and install the latest CarlUI. The classic Notepad and Windows Photo Viewer stay; images, videos, PDF and Office files open in the CarlUI apps. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.
 After choosing one, you can change anything on this page and on the System and Setup pages.",
             ),
@@ -1644,7 +1647,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
             ui,
             &mut f.drivers,
             t("Eksik sürücüleri indir ve kur", "Download and install missing drivers"),
-            t("Yeni Windows'ta, internete bağlanınca sürücüsü olmayan aygıtlar için sürücü indirir: NVIDIA ekran kartına nvidia.com'dan (yaklaşık 1 GB), diğerlerine Microsoft Update Kataloğu'ndan. NVIDIA kartı varsa NVIDIA Denetim Masası da kurulur. İşi bitince kendini kaldırır. Windows ağ kartınızı tanımıyorsa internet olmaz; önce ağ sürücüsünü kendiniz kurun.", "Once the new Windows is online, it downloads drivers for devices that have none: from nvidia.com for an NVIDIA graphics card (about 1 GB), from the Microsoft Update Catalog for the rest. With an NVIDIA card, the NVIDIA Control Panel is installed too. It removes itself when done. If Windows does not know your network card there is no internet; install the network driver yourself first."),
+            t("Yeni Windows'ta, internete bağlanınca sürücüsü olmayan aygıtlar için sürücü indirir: NVIDIA ekran kartına nvidia.com'dan (yaklaşık 1 GB), diğerlerine Microsoft Update Kataloğu'ndan. NVIDIA kartı varsa NVIDIA Denetim Masası da kurulur. Sonra ekranlar bir kez en yüksek hızına (Hz) alınır ve size sorulur; yanıt yoksa eski hıza dönülür. İşi bitince kendini kaldırır. Windows ağ kartınızı tanımıyorsa internet olmaz; önce ağ sürücüsünü kendiniz kurun.", "Once the new Windows is online, it downloads drivers for devices that have none: from nvidia.com for an NVIDIA graphics card (about 1 GB), from the Microsoft Update Catalog for the rest. With an NVIDIA card, the NVIDIA Control Panel is installed too. Then the screens are set once to their highest refresh rate (Hz) and you are asked to confirm; without an answer the old rate returns. It removes itself when done. If Windows does not know your network card there is no internet; install the network driver yourself first."),
         );
         look::switch(
             ui,
@@ -2619,6 +2622,12 @@ fn preset(cat: &Catalog, id: &str) -> BTreeSet<String> {
         .collect()
 }
 
+fn preset_remove(cat: &Catalog, id: &str) -> BTreeSet<String> {
+    crate::preset_remove(cat, &Some(id.to_string()))
+        .into_iter()
+        .collect()
+}
+
 fn selectable(cat: &Catalog) -> BTreeSet<String> {
     cat.items
         .iter()
@@ -3080,9 +3089,21 @@ mod tests {
         let mut form = Form::new(&apps, &privacy);
         form.use_carlui(&apps, &privacy, true);
         assert!(form.unattend && !form.first_logon().contains(&false));
-        assert!(form.privacy.contains("sys.defender") && form.purge.is_empty());
+        assert!(form.privacy.contains("sys.defender") && !form.purge.contains("sys.defender"));
+        assert_eq!(form.purge.len(), 5);
+        assert!(form.purge.is_subset(&form.privacy));
         assert!(form.is_carlui(&apps, &privacy, true));
+        // Ayar dosyasindaki hazir secenek de ayni ogeleri kaldirir.
+        let mut cfg = BuildConfig::sample();
+        cfg.telemetry_preset = Some("carlui-performance".into());
+        let loaded = Form::from_config(cfg, &apps, &privacy);
+        assert_eq!(loaded.purge, form.purge);
+        assert_eq!(loaded.privacy, form.privacy);
+        form.purge.clear();
+        assert!(!form.is_carlui(&apps, &privacy, true));
+        form.use_carlui(&apps, &privacy, true);
         form.use_carlui(&apps, &privacy, false);
+        assert!(form.purge.is_empty());
         assert_eq!(form.first_logon().iter().filter(|on| **on).count(), 1);
         assert!(!form.privacy.contains("sys.defender"));
         assert!(form.is_carlui(&apps, &privacy, false));

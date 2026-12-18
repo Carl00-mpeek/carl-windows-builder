@@ -170,6 +170,17 @@ if ($Runtimes) {
 }
 
 if ($Drivers) {
+    # Sets the screens to their highest refresh rate once the drivers are in place. Needs the session of this user.
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\cwb-refresh.ps1`""
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $trigger.Delay = 'PT20S'
+    $person = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName 'cwb-refresh' -Action $action -Trigger $trigger -Principal $person -Settings $settings -Force
+
     $more = if ($DeliveryOff) { ' -DeliveryOff' }
     Add-StartupTask 'cwb-drivers' "cwb-drivers.ps1`"$more" 7 (New-TimeSpan -Hours 3)
     Start-ScheduledTask -TaskName 'cwb-drivers'

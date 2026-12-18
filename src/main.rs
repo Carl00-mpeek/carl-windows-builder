@@ -443,6 +443,15 @@ fn cmd_print_catalog(name: &str, builtin: &str) -> Result<()> {
     Ok(())
 }
 
+/// Hazir secenegin kapatmakla kalmayip kaldirdigi ogeler.
+fn preset_remove(cat: &catalog::Catalog, preset: &Option<String>) -> Vec<String> {
+    let found = cat.presets.iter().find(|p| Some(&p.id) == preset.as_ref());
+    let removable = |id: &&String| cat.find(id).is_some_and(|i| !i.remove_actions.is_empty());
+    found.map_or_else(Vec::new, |p| {
+        p.remove.iter().filter(removable).cloned().collect()
+    })
+}
+
 /// id listesini preset ile birlestirir.
 fn resolve_ids(
     cat: &catalog::Catalog,
@@ -507,6 +516,8 @@ fn run_build(config_path: &Path, dry_run: bool) -> Result<()> {
     let tel_cat = catalog::load_catalog("telemetry.json", catalog::BUILTIN_TELEMETRY, &base)?;
     let app_ids = resolve_ids(&apps_cat, &cfg.remove_apps, &cfg.apps_preset);
     let mut tel_ids = resolve_ids(&tel_cat, &cfg.telemetry, &cfg.telemetry_preset);
+    cfg.purge
+        .extend(preset_remove(&tel_cat, &cfg.telemetry_preset));
     for id in &cfg.purge {
         if !tel_ids.contains(id) {
             tel_ids.push(id.clone());

@@ -199,6 +199,9 @@ pub struct Preset {
     pub name_en: String,
     #[serde(default)]
     pub select: Vec<String>,
+    /// `select` icindekilerden kapatilmakla kalmayip kaldirilacak olanlar.
+    #[serde(default)]
+    pub remove: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -351,6 +354,13 @@ mod tests {
             !["perf.gpuscheduling", "tel.recall", "tel.extra", "tel.edge"].contains(&i.as_str())
         });
         assert_eq!(select(&tel, "carlui-performance"), performance);
+        // Kaldirilacaklar secili ve kaldirilabilir olmali. Defender yalnizca kapatilir.
+        for p in apps.presets.iter().chain(&tel.presets) {
+            assert!(p.remove.is_empty() || p.id == "carlui-performance");
+            assert!(p.remove.iter().all(|id| p.select.contains(id)
+                && id != "sys.defender"
+                && !tel.find(id).unwrap().remove_actions.is_empty()));
+        }
         let recommend = select(&tel, "carlui-recommend");
         assert!(recommend.iter().any(|i| i == "sys.windowsupdate"));
         assert!(!recommend.iter().any(|i| i == "sys.defender"));

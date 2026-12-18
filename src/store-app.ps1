@@ -67,18 +67,19 @@ function Install-App($manager, $id) {
 # The install service needs Windows Update. Where cwb turned it off or locked it, it works only during the installation.
 $enabled = @()
 $lifted = @()
-# Store downloads come through this service. Once disabled, it can only be started after a restart.
+# Store downloads can come through this service. Once disabled, it can only be started after a restart.
+# An app was installed while it was not running, so try anyway; ask for a restart only if that fails.
+$restartHint = ''
 $delivery = 'HKLM:\SYSTEM\CurrentControlSet\Services\DoSvc'
 if ((Get-ItemProperty $delivery -ErrorAction SilentlyContinue).Start -eq 4) {
     try {
         Set-ItemProperty $delivery Start 2 -Type DWord
-        if ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr') {
-            Send 'fail Store indirme servisi kapaliydi, acildi. Bilgisayari yeniden baslatip tekrar deneyin.'
+        $restartHint = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr') {
+            ' Store indirme servisi kapaliydi, acildi. Bilgisayari yeniden baslatip tekrar deneyin.'
         }
-        else { Send 'fail The Store download service was off and is now on. Restart the PC and try again.' }
+        else { ' The Store download service was off and is now on. Restart the PC and try again.' }
     }
-    catch { Send "fail $($_.Exception.Message)" }
-    exit
+    catch { }
 }
 $lock = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 try {
@@ -117,7 +118,7 @@ try {
         try { Install-App $manager $id }
         catch {
             $cause = Get-Cause $_.Exception
-            Send ('error {0} 0x{1:X8} {2}' -f $id, $cause.HResult, $cause.Message)
+            Send ('error {0} 0x{1:X8} {2}{3}' -f $id, $cause.HResult, $cause.Message, $restartHint)
         }
     }
 }

@@ -111,10 +111,10 @@ turn any item on or off.
 |---|---|---|
 | Apps in the list, including Edge, the Store and Xbox | Removed | Removed, except WordPad, Paint, Windows Media Player and PowerShell ISE |
 | System apps in the list | Not installed, except face and fingerprint setup | Not installed, except face and fingerprint setup |
-| Windows Update | Off | Off |
+| Windows Update | Off | Off; the services and tasks that start updates are deleted |
 | Defender | On | Off, with the Security Center |
-| OneDrive | On | Off |
-| Telemetry, ads and suggestions | All items off | Off, except the Recall and Edge items |
+| OneDrive | On | Off; its setup file is deleted |
+| Telemetry, ads and suggestions | All items off | Off, except the Recall and Edge items; the DiagTrack service, `CompatTelRunner.exe` and `DeviceCensus.exe` are deleted |
 | SmartScreen, memory integrity, hibernation, search index, location, Xbox and rarely used services | Unchanged | Off; Windows Update is locked |
 | Unneeded services such as DiagTrack, Update Orchestrator, Edge Update, Fax and Maps | Unchanged | Deleted; this cannot be undone |
 | File extensions such as .exe | Hidden, as in Windows | Shown |
@@ -140,10 +140,17 @@ sign-in, once it is online. An NVIDIA graphics card gets the latest driver from 
 hardware ID in the Microsoft Update Catalog. Only files signed by NVIDIA or Microsoft are
 installed. Devices that already have a driver are not touched. Windows Update stays off.
 
-When nothing is missing any more, or after three tries, the task removes itself. The log is
+If a search, a download or the NVIDIA installer fails, the missing devices are tried again after 5,
+10 and 15 minutes without a restart. What is still missing then is tried at the next start. When
+nothing is missing any more, or after three starts, the task removes itself. The log is
 `C:\Windows\Setup\Files\cwb-drivers.log`. If Windows has no driver for the network card, there is
 no internet and nothing can be downloaded: install that driver yourself, the rest follows at the
 next start.
+
+Once the drivers are done, every screen is set once to the highest refresh rate (Hz) of the resolution
+in use, and you are asked whether the picture looks right. Without an answer in 20 seconds the old
+rate returns and it is tried again at the next sign-in, up to three times. Then the task and the script
+delete themselves. Only the log stays: `C:\Windows\Setup\Files\cwb-refresh.log`.
 
 ## Files on the new desktop
 
@@ -170,7 +177,7 @@ menu, and can be removed in Settings > Apps.
 
 If Windows Update is off, it is turned on while Store apps are being installed and then off again.
 With CarlUI Performance the Store download service is off too: the first time, CarlUI Tools turns it
-on and asks you to restart the PC.
+on and installs the app anyway. It asks you to restart the PC only if that fails.
 
 ## Recommended ISLC settings
 
@@ -217,7 +224,7 @@ on this PC. Add `--lang en` or `--lang tr` to choose the output language.
 | `edition_index` | Edition to build, see `cwb editions` |
 | `keep_single_edition` | Keep only that edition, for a smaller ISO |
 | `apps_preset`, `remove_apps` | `"recommended"`, `"carlui-recommend"` or `"carlui-performance"`, and/or single ids from `cwb apps` |
-| `telemetry_preset`, `telemetry` | The same for `cwb telemetry` |
+| `telemetry_preset`, `telemetry` | The same for `cwb telemetry`. `"carlui-performance"` also removes the items listed under `remove` in `catalogs/telemetry.json` |
 | `purge` | Items to remove instead of only turning off, e.g. `"sys.defender"` |
 | `latest_update` | Download and add the latest cumulative update |
 | `update_kb` | With `latest_update`: add this update instead of the latest, e.g. `"KB5066791"` |
@@ -229,7 +236,7 @@ on this PC. Add `--lang en` or `--lang tr` to choose the output language.
 | `startup_cleanup` | Delete old temporary files 30 seconds after each start. Needs `unattend` |
 | `powershell7` | Download and add PowerShell 7. Needs `unattend` |
 | `runtimes` | Download and add Visual C++ 2005-2022 and DirectX June 2010. Needs `unattend` |
-| `drivers` | Find and install missing drivers in the new Windows. Needs `unattend` |
+| `drivers` | Find and install missing drivers in the new Windows, then set the screens to their highest refresh rate. Needs `unattend` |
 | `tools` | Install CarlUI Tools in the new Windows. Always added when the Store is removed |
 | `cleanup_resetbase`, `recompress` | Image cleanup, and `"max"` or `"recovery"` compression |
 | `unattend` | Options for `autounattend.xml` |

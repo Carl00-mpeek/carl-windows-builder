@@ -1043,8 +1043,8 @@ impl Progress {
                         "The app is open. Close it and try again.",
                     ),
                     "0x80070422" => t(
-                        "Gereken bir Windows hizmeti kapalı. Windows Update'i açıp yeniden deneyin.",
-                        "A Windows service it needs is turned off. Turn on Windows Update and try again.",
+                        "Gereken bir Windows hizmeti kapalı. Bilgisayarı yeniden başlatıp tekrar deneyin. Yine olmazsa Windows Update'i açın.",
+                        "A Windows service it needs is turned off. Restart the PC and try again. If that does not help, turn on Windows Update.",
                     ),
                     _ => message,
                 };

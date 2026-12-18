@@ -17,6 +17,7 @@ const TURN_ON_SCRIPT: &str = include_str!("turn-on.ps1");
 const DEFAULTS_SCRIPT: &str = include_str!("defaults.ps1");
 const CLEANUP_SCRIPT: &str = include_str!("cleanup.ps1");
 const DRIVERS_SCRIPT: &str = include_str!("drivers.ps1");
+const REFRESH_SCRIPT: &str = include_str!("refresh.ps1");
 /// Microsoft Store'un uygulama katalogundaki kimligi.
 pub const STORE: &str = "appx.store";
 /// Betiklerin imajdaki klasoru. Yalnizca yoneticiler yazabilir.
@@ -390,6 +391,7 @@ pub fn stage(cfg: &BuildConfig, mnt: &Path) -> Result<()> {
     }
     if cfg.drivers {
         std::fs::write(files.join("cwb-drivers.ps1"), DRIVERS_SCRIPT)?;
+        std::fs::write(files.join("cwb-refresh.ps1"), REFRESH_SCRIPT)?;
         std::fs::write(files.join("cwb-store-app.ps1"), tools::STORE_SCRIPT)?;
     }
     Ok(())
@@ -684,6 +686,7 @@ mod tests {
             TURN_ON_SCRIPT,
             CLEANUP_SCRIPT,
             DRIVERS_SCRIPT,
+            REFRESH_SCRIPT,
             tools::STORE_SCRIPT,
         ] {
             assert!(s.is_ascii());
