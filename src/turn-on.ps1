@@ -21,7 +21,7 @@ if ($Update -or $Defender) {
     if ($Update) {
         Set-Start $updateStart
         Remove-ItemProperty "$policies\Windows\WindowsUpdate\AU" NoAutoUpdate, UseWUServer -ErrorAction SilentlyContinue
-        Remove-ItemProperty "$policies\Windows\WindowsUpdate" DisableWindowsUpdateAccess, DoNotConnectToWindowsUpdateInternetLocations, WUServer, WUStatusServer -ErrorAction SilentlyContinue
+        Remove-ItemProperty "$policies\Windows\WindowsUpdate" DisableWindowsUpdateAccess, SetDisableUXWUAccess, DoNotConnectToWindowsUpdateInternetLocations, WUServer, WUStatusServer -ErrorAction SilentlyContinue
         Remove-ItemProperty "$policies\Windows\DriverSearching" SearchOrderConfig -ErrorAction SilentlyContinue
         Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching' SearchOrderConfig 1 -Type DWord
         Remove-ItemProperty "$policies\MRT" DontOfferThroughWUAU -ErrorAction SilentlyContinue
@@ -75,6 +75,10 @@ $main = @()
 if ($choice -match 'Update') { $main += 'wuauserv' }
 if ($choice -match 'Defender') { $main += 'WinDefend' }
 $off = $main | Where-Object { (Get-ItemProperty "$services\$_" -ErrorAction SilentlyContinue).Start -notin 2, 3 }
+# wuauserv alone proves nothing: cwb leaves it on demand for the Store.
+if ($choice -match 'Update' -and (Get-ItemProperty "$policies\Windows\WindowsUpdate\AU" -ErrorAction SilentlyContinue).UseWUServer -eq 1) {
+    $off = @($off) + 'Windows Update' | Where-Object { $_ }
+}
 if ($off) {
     Write-Host (T "Acilamadi: $($off -join ', ')" "Could not turn on: $($off -join ', ')") -ForegroundColor Red
 }

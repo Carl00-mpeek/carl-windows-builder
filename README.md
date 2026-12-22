@@ -114,11 +114,12 @@ turn any item on or off.
 | Windows Update | Off | Off; the services and tasks that start updates are deleted |
 | Defender | On | Off, with the Security Center |
 | OneDrive | On | Off; its setup file is deleted |
-| Telemetry, ads and suggestions | All items off | Off, except the Recall and Edge items; the DiagTrack service, `CompatTelRunner.exe` and `DeviceCensus.exe` are deleted |
+| Telemetry, ads and suggestions | All items off | Off, except the Edge item (Edge is removed); the DiagTrack service, `CompatTelRunner.exe` and `DeviceCensus.exe` are deleted |
 | SmartScreen, memory integrity, hibernation, search index, location, Xbox and rarely used services | Unchanged | Off; Windows Update is locked |
 | Unneeded services such as DiagTrack, Update Orchestrator, Edge Update, Fax and Maps | Unchanged | Deleted; this cannot be undone |
 | File extensions such as .exe | Hidden, as in Windows | Shown |
-| Game, keyboard, taskbar and extra privacy settings | Only mouse acceleration off and GPU scheduling on | Applied, except GPU scheduling |
+| Game, keyboard, taskbar and extra privacy settings | Only mouse acceleration off and GPU scheduling on | Applied |
+| Services grouped in fewer processes, for less idle memory | Unchanged | On |
 | CarlUI, latest release | Added | Added |
 | CarlUI - Performance power plan and ISLC | Not added | Added |
 | Startup cleanup, PowerShell 7, Visual C++ and DirectX, missing drivers | Not added | Added |
@@ -175,9 +176,10 @@ menu, and can be removed in Settings > Apps.
 | Performance | Game Mode, game recording, GPU scheduling, mouse acceleration, file extensions, transparency, background apps, fast startup and the CarlUI - Performance power plan. One button for the values recommended for games, one for the Windows defaults |
 | Store apps | Searches the Microsoft Store and installs free apps without the Store: type a name or paste a Store link, then press Get. The Store itself can be found the same way |
 
-If Windows Update is off, it is turned on while Store apps are being installed and then off again.
-With CarlUI Performance the Store download service is off too: the first time, CarlUI Tools turns it
-on and installs the app anyway. It asks you to restart the PC only if that fails.
+When cwb turns Windows Update off, the `wuauserv` service stays available on demand, because the Store
+installs apps through it. The service that starts update searches is turned off or deleted, and the
+update address points to nowhere. In ISOs from older versions of cwb this service is fully off:
+CarlUI Tools turns it on during the installation.
 
 ## Recommended ISLC settings
 
@@ -256,7 +258,7 @@ In `build.json` the presets cover apps and system items only; set `carlui`, `pow
 - CarlUI 1.5.7 does not start on a new Windows, because `VCRUNTIME140.dll` is missing there. Install the
   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) first, then CarlUI.
 - With Windows Update off, Windows setup can still install a few updates and drivers while the PC
-  is online. cwb turns the service off again at the first sign-in, but only if automatic setup
+  is online. cwb turns the service that looks for updates off again at the first sign-in, but only if automatic setup
   (`autounattend.xml`) is on.
 - `sfc` reports the installer files of removed apps in `Windows\InboxApps` as missing. This is expected.
 - The files of system apps stay in `Windows\SystemApps`, because deleting them can break Windows

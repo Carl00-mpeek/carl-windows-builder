@@ -69,14 +69,13 @@ pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<Stri
         (cfg.powershell7, " -PowerShell7"),
         (cfg.runtimes, " -Runtimes"),
         (cfg.drivers, " -Drivers"),
-        (delivery_later(cfg, tel_ids), " -DeliveryOff"),
     ] {
         if on {
             args.push_str(arg);
         }
     }
-    // Windows kurulumu kapatilan Update servisini geri aciyor. Otomatik kurulum yoksa
-    // bu betigi calistiracak bir sey de yok.
+    // Windows kurulumu Update servislerini geri aciyor. Otomatik kurulum yoksa bu betigi
+    // calistiracak bir sey de yok.
     if cfg.unattend.enabled && tel_ids.iter().any(|i| i == "sys.windowsupdate") {
         args.push_str(" -UpdateOff");
     }
@@ -85,12 +84,6 @@ pub fn first_logon_command(cfg: &BuildConfig, tel_ids: &[String]) -> Option<Stri
             r"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\Files\cwb-first-logon.ps1{args}"
         )
     })
-}
-
-/// Update kilidi teslim servisini (DoSvc) kapatir, ama NVIDIA Denetim Masasi'ni Store'dan
-/// kurmak icin o gerekir. Ikisi birlikteyse servisi imaj degil, isi bitince surucu betigi kapatir.
-pub fn delivery_later(cfg: &BuildConfig, tel_ids: &[String]) -> bool {
-    cfg.drivers && tel_ids.iter().any(|i| i == "sys.updatelock")
 }
 
 /// CarlUI kurulduktan sonra calisan, varsayilan uygulamalari ayarlayan komut.
@@ -579,14 +572,8 @@ mod tests {
             all.ends_with("-Islc -Cleanup -PowerShell7 -Runtimes -Drivers -UpdateOff"),
             "{all}"
         );
-        // Teslim servisini yalnizca kilit varken surucu betigi kapatir.
-        let locked = ["sys.updatelock".to_string()];
-        assert!(cmd(&cfg, &locked)
-            .unwrap()
-            .ends_with(" -Drivers -DeliveryOff"));
         (cfg.startup_cleanup, cfg.powershell7) = (false, false);
         (cfg.runtimes, cfg.drivers) = (false, false);
-        assert!(!cmd(&cfg, &locked).unwrap().contains("-DeliveryOff"));
         cfg.unattend.enabled = false;
         assert!(check(&cfg).is_err());
         // Update'i kapatmak otomatik kurulumu zorunlu kilmaz.

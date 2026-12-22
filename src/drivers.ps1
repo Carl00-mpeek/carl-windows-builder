@@ -3,7 +3,7 @@
 # NVIDIA cards get the driver from nvidia.com, everything else comes from the Microsoft Update Catalog.
 # Windows Update itself stays off. Nothing runs in the background once the drivers are in place.
 # Keep this file ASCII: Windows PowerShell reads files without a BOM as ANSI.
-param([switch]$DeliveryOff, [string]$TaskName = 'cwb-drivers')
+param([string]$TaskName = 'cwb-drivers')
 
 $root = Join-Path $PSScriptRoot 'drivers'
 $countFile = Join-Path $PSScriptRoot 'cwb-drivers.count'
@@ -208,10 +208,6 @@ function Test-Online {
 }
 
 function Complete-Work {
-    if ($DeliveryOff) {
-        # The Store needed this service. Only its registry value can be changed; it counts after a restart.
-        Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\DoSvc' Start 4 -Type DWord -ErrorAction SilentlyContinue
-    }
     Remove-Item $root, $countFile -Recurse -Force -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     # If nobody is signed in, it starts at the next sign-in.

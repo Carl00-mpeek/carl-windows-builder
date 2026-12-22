@@ -108,11 +108,7 @@ fn build_with_oscdimg(oscdimg: &Path, iso_root: &Path, out_iso: &Path, label: &s
         );
         args.push(&bootdata);
     } else if uefi.exists() {
-        bootdata = format!("-pEF -e -b{}", uefi.display());
-        // Bu bicimde ayri argumanlar gerekir; basitlik icin tek -b kullan.
-        args.push("-bootdata:1#pEF,e,b");
-        // Not: UEFI-only oscdimg sozdizimi icin asagidaki daha guvenli:
-        args.pop();
+        bootdata = format!("-bootdata:1#pEF,e,b{}", uefi.display());
         args.push(&bootdata);
     } else {
         return Err(anyhow!(tr!(

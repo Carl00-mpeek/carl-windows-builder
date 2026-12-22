@@ -111,11 +111,12 @@ sonra istediğiniz öğeyi açıp kapatın.
 | Windows Update | Kapalı | Kapalı; güncellemeyi başlatan servisler ve görevler silinir |
 | Defender | Açık | Güvenlik Merkezi ile birlikte kapalı |
 | OneDrive | Açık | Kapalı; kurulum dosyası silinir |
-| Telemetri, reklam ve öneriler | Hepsi kapalı | Recall ve Edge öğeleri dışında kapalı; DiagTrack servisi, `CompatTelRunner.exe` ve `DeviceCensus.exe` silinir |
+| Telemetri, reklam ve öneriler | Hepsi kapalı | Edge öğesi dışında kapalı (Edge kaldırılır); DiagTrack servisi, `CompatTelRunner.exe` ve `DeviceCensus.exe` silinir |
 | SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler | Değişmez | Kapalı; Windows Update kilitlenir |
 | DiagTrack, Update Orchestrator, Edge Update, Faks ve Haritalar gibi gereksiz servisler | Değişmez | Silinir; geri alınamaz |
 | .exe gibi dosya uzantıları | Windows'taki gibi gizli | Görünür |
-| Oyun, klavye, görev çubuğu ve ek gizlilik ayarları | Yalnızca fare ivmesi kapalı, GPU zamanlaması açık | GPU zamanlaması dışında uygulanır |
+| Oyun, klavye, görev çubuğu ve ek gizlilik ayarları | Yalnızca fare ivmesi kapalı, GPU zamanlaması açık | Uygulanır |
+| Boşta daha az bellek için servislerin daha az süreçte gruplanması | Değişmez | Açık |
 | CarlUI'nin son sürümü | Eklenir | Eklenir |
 | CarlUI - Performance güç planı ve ISLC | Eklenmez | Eklenir |
 | Açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücüler | Eklenmez | Eklenir |
@@ -170,9 +171,10 @@ menüsündedir, Ayarlar > Uygulamalar'dan kaldırılabilir.
 | Performans | Oyun Modu, oyun kaydı, GPU zamanlaması, fare ivmesi, dosya uzantıları, saydamlık, arka plan uygulamaları, hızlı başlatma ve CarlUI - Performance güç planı. Bir düğme oyun için önerilen değerleri, bir düğme Windows varsayılanlarını uygular |
 | Store uygulamaları | Microsoft Store'da arayıp ücretsiz uygulamaları Store olmadan kurar: adını yazın ya da Store bağlantısını yapıştırın, sonra Yükle'ye basın. Store'un kendisi de böyle bulunur |
 
-Windows Update kapalıysa Store uygulamaları kurulurken açılır, sonra yeniden kapatılır.
-CarlUI Performance'ta Store'un indirme servisi de kapalıdır: CarlUI Tools ilk seferde onu açar ve
-kurulumu yine de dener. Yalnızca kurulum hata verirse bilgisayarı yeniden başlatmanızı ister.
+cwb Windows Update'i kapatınca `wuauserv` servisi istendiğinde çalışacak şekilde kalır, çünkü Store
+uygulamaları onunla kurar. Güncelleme aramasını başlatan servis kapatılır ya da silinir, güncelleme
+adresi de boş bir adrese çevrilir. Eski cwb ISO'larında bu servis tümüyle kapalıdır: CarlUI Tools onu
+kurulum süresince açar.
 
 ## Önerilen ISLC ayarları
 
@@ -250,7 +252,7 @@ aynı olmalıdır. İsteğe bağlı `unattend.region` (örneğin `tr-TR`) farkl�
 - CarlUI 1.5.7 yeni kurulmuş Windows'ta açılmaz, çünkü orada `VCRUNTIME140.dll` yoktur. Önce
   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), sonra CarlUI'yi kurun.
 - Windows Update kapalı olsa da, bilgisayar internete bağlıysa Windows kurulumu birkaç güncelleme
-  ve sürücü yükleyebilir. cwb hizmeti ilk oturum açılışında yeniden kapatır, ama yalnızca otomatik
+  ve sürücü yükleyebilir. cwb güncelleme arayan servisi ilk oturum açılışında yeniden kapatır, ama yalnızca otomatik
   kurulum (`autounattend.xml`) açıksa.
 - `sfc`, kaldırılan uygulamaların `Windows\InboxApps` içindeki kurulum dosyalarını eksik gösterir.
   Bu beklenen bir durumdur.

@@ -171,6 +171,10 @@ pub struct Item {
     pub risk: Risk,
     #[serde(default, rename = "defaultSelected")]
     pub default_selected: bool,
+    /// Windows'un bir ozelligini kapatmaz, Windows'ta olmayan bir ayari uygular.
+    /// Arayuzde anahtari acilinca secilir; otekiler anahtari kapatilinca secilir.
+    #[serde(default)]
+    pub adds: bool,
     #[serde(default)]
     pub description: String,
     #[serde(default, rename = "appliesTo")]
@@ -348,11 +352,9 @@ mod tests {
             .contains(&i.as_str())
         });
         assert_eq!(select(&apps, "carlui-performance"), wanted);
-        // Bunlar yalnizca Recommend'de var.
+        // Performance Edge'i kaldirir, ayarina gerek kalmaz.
         let mut performance = all(&tel);
-        performance.retain(|i| {
-            !["perf.gpuscheduling", "tel.recall", "tel.extra", "tel.edge"].contains(&i.as_str())
-        });
+        performance.retain(|i| i != "tel.edge");
         assert_eq!(select(&tel, "carlui-performance"), performance);
         // Kaldirilacaklar secili ve kaldirilabilir olmali. Defender yalnizca kapatilir.
         for p in apps.presets.iter().chain(&tel.presets) {
@@ -368,6 +370,57 @@ mod tests {
             .iter()
             .filter(|i| i.starts_with("tel."))
             .all(|i| recommend.contains(i)));
+    }
+
+    /// Anahtarin yaninda "kapali" yazan bir ad, kapatinca ne olacagini belirsiz birakir.
+    #[test]
+    fn names_do_not_state_on_or_off() {
+        for json in [BUILTIN_APPS, BUILTIN_TELEMETRY] {
+            for i in Catalog::from_str(json).unwrap().items {
+                let words = format!("{} {}", i.name, i.en.name).to_lowercase();
+                let state = ["açık", "kapalı", "kapat", "off", "disable", "disabled"];
+                assert!(
+                    !words
+                        .split(|c: char| !c.is_alphabetic())
+                        .any(|w| state.contains(&w)),
+                    "{}: {words}",
+                    i.id
+                );
+                // Eklenen ayarin silinecek dosyasi olmaz; Kaldır secicisi ters calisirdi.
+                assert!(!i.adds || i.remove_actions.is_empty(), "{}", i.id);
+            }
+        }
+    }
+
+    /// Update kapaliyken de Store uygulama kurabilmeli; bunlarin her biri Store'u bozar.
+    #[test]
+    fn update_and_defender_off_keep_the_store_working() {
+        let tel = Catalog::from_str(BUILTIN_TELEMETRY).unwrap();
+        let needed = ["wuauserv", "DoSvc", "BITS", "InstallService"];
+        let blocking = [
+            "DisableWindowsUpdateAccess",
+            "DoNotConnectToWindowsUpdateInternetLocations",
+            "RemoveWindowsStore",
+        ];
+        for item in &tel.items {
+            for action in item.actions.iter().chain(&item.remove_actions) {
+                let bad = match action {
+                    Action::ServiceSet { service, start } => {
+                        *start == 4 && needed.contains(&service.as_str())
+                    }
+                    Action::ServiceDelete { service } => needed.contains(&service.as_str()),
+                    Action::RegSet { name, .. } => blocking.contains(&name.as_str()),
+                    _ => false,
+                };
+                assert!(!bad, "{}: {action:?}", item.id);
+            }
+        }
+        // Guncelleme aramasi yine de bos adrese gitmeli.
+        for id in ["sys.windowsupdate", "sys.updatelock"] {
+            assert!(tel.find(id).unwrap().actions.iter().any(
+                |a| matches!(a, Action::RegSet { name, value, .. } if name == "UseWUServer" && value == 1)
+            ));
+        }
     }
 
     #[test]

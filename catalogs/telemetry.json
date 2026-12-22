@@ -9,19 +9,17 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Windows'u, sürücüleri ve Store uygulamalarını güncelleyen servisler.\n\nKapat: servisler durur. Yeni Windows'un masaüstündeki \"Update ve Defender'ı aç\" dosyasıyla sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Windows'un bileşen kurmak için kullandığı çekirdek servis silinmez, kapalı bırakılır.\n\nDefender açık kalırsa virüs tanımlarını doğrudan Microsoft'un koruma merkezinden indirir.",
+      "description": "Windows'u ve sürücüleri güncelleyen servisler.\n\nKapat: güncellemeyi başlatan servisler durur, güncelleme adresi boş bir adrese çevrilir. Yeni Windows'un masaüstündeki \"Update ve Defender'ı aç\" dosyasıyla sonradan açılabilir.\nKaldır: güncellemeyi başlatan ve kendi kendine geri açan servisler ile görevleri silinir. Çekirdek servis (wuauserv) iki durumda da kalır, çünkü Store uygulamaları onunla kurar; yalnızca istendiğinde çalışır.\n\nDefender açık kalırsa virüs tanımlarını doğrudan Microsoft'un koruma merkezinden indirir.",
       "breaksIfRemoved": [
         "güvenlik güncellemeleri",
-        "Store'dan uygulama kurma",
         "dil paketi ve .NET 3.5 gibi bileşenleri internetten kurma"
       ],
       "en": {
         "name": "Windows Update",
         "category": "System programs",
-        "description": "Services that update Windows, drivers and Store apps.\n\nOff: the services stop. They can be turned back on later with the \"Turn on Update and Defender\" file on the desktop of the new Windows.\nRemove: the services that start updates and turn themselves back on are deleted, along with their tasks. The core service Windows uses to install components is not deleted, only left off.\n\nIf Defender stays on, it downloads its virus definitions directly from the Microsoft protection center.",
+        "description": "Services that update Windows and drivers.\n\nOff: the services that start updates stop, and the update address points to nowhere. They can be turned back on later with the \"Turn on Update and Defender\" file on the desktop of the new Windows.\nRemove: the services that start updates and turn themselves back on are deleted, along with their tasks. The core service (wuauserv) stays in both cases because the Store installs apps through it; it runs only on demand.\n\nIf Defender stays on, it downloads its virus definitions directly from the Microsoft protection center.",
         "breaksIfRemoved": [
           "security updates",
-          "installing apps from the Store",
           "installing components such as language packs and .NET 3.5 from the internet"
         ]
       },
@@ -29,7 +27,7 @@
         {
           "type": "service_set",
           "service": "wuauserv",
-          "start": 4
+          "start": 3
         },
         {
           "type": "service_set",
@@ -49,6 +47,9 @@
           "kind": "DWORD",
           "value": 1
         },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUServer", "kind": "SZ", "value": "http://127.0.0.1" },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUStatusServer", "kind": "SZ", "value": "http://127.0.0.1" },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "UseWUServer", "kind": "DWORD", "value": 1 },
         {
           "type": "reg_set",
           "hive": "SOFTWARE",
@@ -256,7 +257,7 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Güvenlik Merkezi, Windows Güvenliği ve Defender'ın açılış sürücüsü kapatılır. Yalnızca Defender da kapatılacaksa anlamlıdır. Güvenlik duvarı çalışmaya devam eder. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
+      "description": "Güvenlik Merkezi, Windows Güvenliği ve Defender'ın açılış sürücüsü. Kapatmak yalnızca Defender da kapatılacaksa anlamlıdır. Güvenlik duvarı çalışmaya devam eder. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
       "breaksIfRemoved": [
         "virüs koruması ya da güvenlik duvarı kapalıyken gelen uyarılar",
         "Windows Güvenliği penceresindeki durum bilgisi",
@@ -265,7 +266,7 @@
       "en": {
         "name": "Windows Security services",
         "category": "System programs",
-        "description": "The Security Center, Windows Security and the early startup driver of Defender are turned off. This only makes sense when Defender is turned off too. The firewall keeps working. The \"Turn on Update and Defender\" file on the desktop turns them back on together with Defender.",
+        "description": "The Security Center, Windows Security and the early startup driver of Defender. Turning them off only makes sense when Defender is turned off too. The firewall keeps working. The \"Turn on Update and Defender\" file on the desktop turns them back on together with Defender.",
         "breaksIfRemoved": [
           "warnings when virus protection or the firewall is off",
           "the status shown in the Windows Security window",
@@ -783,7 +784,7 @@
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "Copilot+ bilgisayarlarda ekranınızın görüntülerini düzenli olarak kaydeden Recall ve ekrandakileri inceleyen Click to Do kapatılır.",
+      "description": "Recall, Copilot+ bilgisayarlarda ekranınızın görüntülerini düzenli olarak kaydeder; Click to Do ekrandakileri inceler. Kapatınca ikisi de çalışmaz.",
       "appliesTo": {
         "win10": false,
         "win11": true,
@@ -792,7 +793,7 @@
       "en": {
         "name": "Recall and Click to Do",
         "category": "Privacy",
-        "description": "Turns off Recall, which regularly saves pictures of your screen on Copilot+ PCs, and Click to Do, which looks at what is on the screen."
+        "description": "Recall regularly saves pictures of your screen on Copilot+ PCs, and Click to Do looks at what is on the screen. When this is off, neither of them runs."
       },
       "actions": [
         {
@@ -1097,15 +1098,15 @@
     },
     {
       "id": "tel.extra",
-      "name": "Ek telemetri ve öneri ayarları",
+      "name": "Telemetri kaydı ve Başlat önerileri",
       "category": "Gizlilik",
       "risk": "safe",
       "defaultSelected": true,
-      "description": "Açılışta tutulan telemetri kaydı, tanılama verisine dayalı önerilerin bütün kullanıcılara kapatılması ve Windows 11 Başlat menüsündeki öneri ve hesap bildirimleri.",
+      "description": "Açılışta tutulan telemetri kaydı, tanılama verisine dayalı öneriler ve Windows 11 Başlat menüsündeki öneri ve hesap bildirimleri. Kapatınca bütün kullanıcılar için kapanır.",
       "en": {
-        "name": "Extra telemetry and suggestion settings",
+        "name": "Telemetry log and Start suggestions",
         "category": "Privacy",
-        "description": "The telemetry log kept during startup, turning off suggestions based on diagnostic data for all users, and the suggestions and account notices in the Windows 11 Start menu."
+        "description": "The telemetry log kept during startup, suggestions based on diagnostic data, and the suggestions and account notices in the Windows 11 Start menu. When this is off, they are off for all users."
       },
       "actions": [
         { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "kind": "DWORD", "value": 0 },
@@ -1156,15 +1157,15 @@
     },
     {
       "id": "perf.gaming",
-      "name": "Fare ivmesi kapalı",
+      "name": "Fare ivmesi",
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Fare ivmesi (\"İşaretçi hassasiyetini artır\") kapatılır: imleç, fareyi ne kadar hızlı oynattığınıza bakmadan aynı mesafeyi gider. CarlUI Tools'tan değiştirilebilir.",
+      "description": "Windows'taki adı \"İşaretçi hassasiyetini artır\". Kapatınca imleç, fareyi ne kadar hızlı oynattığınıza bakmadan aynı mesafeyi gider. CarlUI Tools'tan değiştirilebilir.",
       "en": {
-        "name": "Mouse acceleration off",
+        "name": "Mouse acceleration",
         "category": "Performance",
-        "description": "Mouse acceleration (\"Enhance pointer precision\") is turned off, so the pointer moves the same distance no matter how fast you move the mouse. It can be changed in CarlUI Tools."
+        "description": "Windows calls it \"Enhance pointer precision\". When it is off, the pointer moves the same distance no matter how fast you move the mouse. It can be changed in CarlUI Tools."
       },
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Mouse", "name": "MouseSpeed", "kind": "SZ", "value": "0" },
@@ -1175,15 +1176,16 @@
     },
     {
       "id": "perf.gpuscheduling",
-      "name": "GPU zamanlaması açık",
+      "name": "Donanım hızlandırmalı GPU zamanlaması",
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Donanım hızlandırmalı GPU zamanlaması açılır; ekran kartı ve sürücüsü desteklemiyorsa etkisi olmaz. CarlUI Tools'tan değiştirilebilir.",
+      "adds": true,
+      "description": "Ekran kartı kendi iş sırasını kendisi yönetir. Ekran kartı ve sürücüsü desteklemiyorsa etkisi olmaz. CarlUI Tools'tan değiştirilebilir.",
       "en": {
-        "name": "GPU scheduling on",
+        "name": "Hardware-accelerated GPU scheduling",
         "category": "Performance",
-        "description": "Hardware-accelerated GPU scheduling is turned on; it has no effect if the graphics card and its driver do not support it. It can be changed in CarlUI Tools."
+        "description": "The graphics card manages its own work queue. It has no effect if the graphics card and its driver do not support it. It can be changed in CarlUI Tools."
       },
       "actions": [
         { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\GraphicsDrivers", "name": "HwSchMode", "kind": "DWORD", "value": 2 }
@@ -1196,11 +1198,12 @@
       "category": "Performans",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Öndeki program işlemciden daha büyük pay alır, oyunlar yüksek öncelikle çalışır ve medya oynarken uygulanan ağ kısıtlaması kalkar. Arka plandaki programların güç için yavaşlatılması, dosyaların son erişim zamanının yazılması ve başlangıç programlarının bekletilmesi kapatılır.",
+      "adds": true,
+      "description": "Öndeki program işlemciden daha büyük pay alır, oyunlar yüksek öncelikle çalışır ve medya oynarken uygulanan ağ kısıtlaması kalkar. Windows artık arka plandaki programları güç için yavaşlatmaz, dosyaların son erişim zamanını yazmaz ve başlangıç programlarını bekletmez.",
       "en": {
         "name": "Priority for the active program and games",
         "category": "Performance",
-        "description": "The program in front gets a bigger share of the processor, games run at high priority, and the network limit applied during media playback is lifted. Slowing background programs down to save power, writing the last access time of files and delaying startup programs are turned off."
+        "description": "The program in front gets a bigger share of the processor, games run at high priority, and the network limit applied during media playback is lifted. Windows no longer slows background programs down to save power, writes the last access time of files or delays startup programs."
       },
       "actions": [
         { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control\\PriorityControl", "name": "Win32PrioritySeparation", "kind": "DWORD", "value": 38 },
@@ -1218,20 +1221,20 @@
     },
     {
       "id": "perf.gamemode",
-      "name": "Oyun Modu açık, oyun kaydı kapalı",
+      "name": "Oyun kaydı ve Oyun Çubuğu'nun açılması",
       "category": "Performans",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Oyun Modu açılır. Windows'un oyun kaydı ve ekran yakalama özelliği politikayla kapatılır, Oyun Çubuğu'nun karşılama penceresi ve oyun kumandası düğmesiyle açılması da kapanır.",
+      "description": "Kapatınca Windows'un oyun kaydı ve ekran yakalama özelliği politikayla kapanır, Oyun Çubuğu karşılama penceresiyle ya da oyun kumandası düğmesiyle açılmaz. Oyun Modu bundan etkilenmez, açık olur.",
       "breaksIfRemoved": [
-        "Oyun Çubuğu ile kayıt (CarlUI Tools'taki oyun kaydı ayarı da etkisiz kalır)"
+        "Oyun Çubuğu ile kayıt (CarlUI Tools'tan geri açılabilir)"
       ],
       "en": {
-        "name": "Game Mode on, game recording off",
+        "name": "Game recording and Game Bar opening",
         "category": "Performance",
-        "description": "Game Mode is turned on. The game recording and capture feature of Windows is turned off by policy, along with the Game Bar welcome window and opening it with the controller button.",
+        "description": "When this is off, the game recording and capture feature of Windows is turned off by policy, and the Game Bar no longer opens with its welcome window or the controller button. Game Mode is not affected and is on.",
         "breaksIfRemoved": [
-          "recording with the Game Bar (the game recording setting in CarlUI Tools has no effect either)"
+          "recording with the Game Bar (it can be turned back on in CarlUI Tools)"
         ]
       },
       "actions": [
@@ -1248,7 +1251,7 @@
       "category": "Performans",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Hazırda bekletme kapatılır, diskte RAM'e göre büyüyen hiberfil.sys dosyası oluşmaz. Hızlı başlatma da buna bağlı olduğu için çalışmaz. Geri açmak için yönetici olarak: powercfg /hibernate on",
+      "description": "Kapatınca diskte RAM'e göre büyüyen hiberfil.sys dosyası oluşmaz. Hızlı başlatma da buna bağlı olduğu için çalışmaz. Geri açmak için yönetici olarak: powercfg /hibernate on",
       "breaksIfRemoved": [
         "hazırda bekletme ve hızlı başlatma",
         "dizüstünde pil biterken açık işlerin diske kaydedilmesi"
@@ -1256,7 +1259,7 @@
       "en": {
         "name": "Hibernation",
         "category": "Performance",
-        "description": "Hibernation is turned off, so the hiberfil.sys file, which grows with the amount of RAM, is not created. Fast startup depends on it and stops working too. To turn it back on, run as administrator: powercfg /hibernate on",
+        "description": "When it is off, the hiberfil.sys file, which grows with the amount of RAM, is not created. Fast startup depends on it and stops working too. To turn it back on, run as administrator: powercfg /hibernate on",
         "breaksIfRemoved": [
           "hibernation and fast startup",
           "saving open work to disk when a laptop battery runs out"
@@ -1274,7 +1277,7 @@
       "category": "Performans",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Windows çekirdeğini sanal makineyle ayrı tutan koruma kapatılır. Oyunlarda biraz hız kazandırır, karşılığında zararlı sürücülere karşı koruma azalır. Bazı oyunların hile koruması bunun açık olmasını ister.",
+      "description": "Windows çekirdeğini sanal makineyle ayrı tutan koruma. Kapatınca oyunlar biraz hızlanır, karşılığında zararlı sürücülere karşı koruma azalır. Bazı oyunların hile koruması bunun açık olmasını ister.",
       "breaksIfRemoved": [
         "zararlı sürücülere karşı bellek bütünlüğü koruması",
         "bunu zorunlu tutan oyunlar"
@@ -1282,7 +1285,7 @@
       "en": {
         "name": "Virtualization-based security and memory integrity",
         "category": "Performance",
-        "description": "The protection that isolates the Windows kernel with a virtual machine is turned off. Games get slightly faster, in exchange for less protection against malicious drivers. The anti-cheat of some games requires it to be on.",
+        "description": "The protection that isolates the Windows kernel with a virtual machine. When it is off, games get slightly faster, in exchange for less protection against malicious drivers. The anti-cheat of some games requires it to be on.",
         "breaksIfRemoved": [
           "memory integrity protection against malicious drivers",
           "games that require it"
@@ -1301,14 +1304,14 @@
       "category": "Performans",
       "risk": "low",
       "defaultSelected": false,
-      "description": "Store uygulamalarının siz açmadan arka planda çalışması kapatılır.",
+      "description": "Store uygulamalarının siz açmadan arka planda çalışması.",
       "breaksIfRemoved": [
         "kapalıyken bildirim gönderen Store uygulamaları"
       ],
       "en": {
         "name": "Background apps",
         "category": "Performance",
-        "description": "Store apps no longer run in the background without you opening them.",
+        "description": "Store apps running in the background without you opening them.",
         "breaksIfRemoved": [
           "Store apps that send notifications while closed"
         ]
@@ -1320,12 +1323,36 @@
       "reversible": true
     },
     {
+      "id": "perf.memory",
+      "name": "Servisleri grupla (daha az bellek)",
+      "category": "Performans",
+      "risk": "low",
+      "defaultSelected": false,
+      "adds": true,
+      "description": "Windows servisleri ayrı ayrı yerine birkaç ortak süreçte çalışır; boştaki bellek kullanımı azalır. CarlUI Tools'tan değiştirilebilir.",
+      "breaksIfRemoved": [
+        "servislerin birbirinden ayrı çalışması: biri çökerse aynı süreçtekiler de durur"
+      ],
+      "en": {
+        "name": "Group services (less memory)",
+        "category": "Performance",
+        "description": "Windows services run together in a few shared processes instead of one each, so idle memory use goes down. It can be changed in CarlUI Tools.",
+        "breaksIfRemoved": [
+          "services running apart from each other: if one crashes, the others in its process stop too"
+        ]
+      },
+      "actions": [
+        { "type": "reg_set", "hive": "SYSTEM", "key": "ControlSet001\\Control", "name": "SvcHostSplitThresholdInKB", "kind": "DWORD", "value": 4294967295 }
+      ],
+      "reversible": true
+    },
+    {
       "id": "perf.searchindex",
       "name": "Arama dizini",
       "category": "Performans",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Dosyaları arka planda tarayıp dizine ekleyen Windows Search servisi kapatılır.",
+      "description": "Dosyaları arka planda tarayıp dizine ekleyen Windows Search servisi.",
       "breaksIfRemoved": [
         "Başlat'tan dosya arama; Dosya Gezgini'nde arama yavaşlar",
         "Outlook'ta hızlı arama"
@@ -1333,7 +1360,7 @@
       "en": {
         "name": "Search index",
         "category": "Performance",
-        "description": "The Windows Search service, which scans files in the background and indexes them, is turned off.",
+        "description": "The Windows Search service, which scans files in the background and indexes them.",
         "breaksIfRemoved": [
           "searching for files from Start; searching in File Explorer gets slower",
           "fast search in Outlook"
@@ -1350,7 +1377,7 @@
       "category": "Performans",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Telefon, cüzdan, NFC, faks, aile denetimi, mağaza tanıtım modu, Insider, medya paylaşımı, kişi ve takvim eşitleme, cihazlar arası paylaşım gibi servisler kapatılır.",
+      "description": "Telefon, cüzdan, NFC, faks, aile denetimi, mağaza tanıtım modu, Insider, medya paylaşımı, kişi ve takvim eşitleme, cihazlar arası paylaşım gibi servisler.",
       "breaksIfRemoved": [
         "Posta, Takvim ve Kişiler eşitlemesi",
         "Yakın paylaşım, cihazlar arası pano ve gece ışığı",
@@ -1359,7 +1386,7 @@
       "en": {
         "name": "Rarely used services",
         "category": "Performance",
-        "description": "Services such as phone, wallet, NFC, fax, parental controls, store demo mode, Insider, media sharing, contact and calendar sync and sharing across devices are turned off.",
+        "description": "Services such as phone, wallet, NFC, fax, parental controls, store demo mode, Insider, media sharing, contact and calendar sync and sharing across devices.",
         "breaksIfRemoved": [
           "Mail, Calendar and People sync",
           "Nearby sharing, clipboard across devices and night light",
@@ -1394,7 +1421,7 @@
       "category": "Performans",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Xbox oturumu, bulut kaydı, çevrimiçi oyun ve Xbox aksesuar servisleri kapatılır.",
+      "description": "Xbox oturumu, bulut kaydı, çevrimiçi oyun ve Xbox aksesuar servisleri.",
       "breaksIfRemoved": [
         "Xbox hesabıyla açılan oyunlar ve Game Pass",
         "bazı Xbox kumandalarının ek özellikleri"
@@ -1402,7 +1429,7 @@
       "en": {
         "name": "Xbox services",
         "category": "Performance",
-        "description": "The Xbox sign-in, cloud save, online play and Xbox accessory services are turned off.",
+        "description": "The Xbox sign-in, cloud save, online play and Xbox accessory services.",
         "breaksIfRemoved": [
           "games that sign in with an Xbox account, and Game Pass",
           "extra features of some Xbox controllers"
@@ -1422,7 +1449,7 @@
       "category": "Performans",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Windows'un sorun giderme, program uyumluluğu yardımcısı ve disk tanılama servisleriyle görevleri kapatılır.",
+      "description": "Windows'un sorun giderme, program uyumluluğu yardımcısı ve disk tanılama servisleri ile görevleri.",
       "breaksIfRemoved": [
         "Windows'un sorun gidericileri",
         "eski programlar için uyumluluk önerileri",
@@ -1431,7 +1458,7 @@
       "en": {
         "name": "Diagnostics and compatibility services",
         "category": "Performance",
-        "description": "The Windows services and tasks for troubleshooting, the program compatibility assistant and disk diagnostics are turned off.",
+        "description": "The Windows services and tasks for troubleshooting, the program compatibility assistant and disk diagnostics.",
         "breaksIfRemoved": [
           "the Windows troubleshooters",
           "compatibility suggestions for old programs",
@@ -1454,15 +1481,16 @@
     },
     {
       "id": "perf.keyboard",
-      "name": "Hızlı klavye, yapışkan tuş kısayolları kapalı",
+      "name": "Oyun için klavye ayarı",
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Basılı tutulan tuş en kısa beklemeyle ve en yüksek hızda yinelenir. Shift'e beş kez basınca açılan Yapışkan Tuşlar, Filtre Tuşları ve Geçiş Tuşları kısayolları kapatılır; özellikler Ayarlar'dan açılabilir.",
+      "adds": true,
+      "description": "Basılı tutulan tuş en kısa beklemeyle ve en yüksek hızda yinelenir. Shift'e beş kez basınca açılan Yapışkan Tuşlar ile Filtre Tuşları ve Geçiş Tuşları'nın kısayolları çalışmaz; özellikler Ayarlar'dan açılabilir.",
       "en": {
-        "name": "Fast keyboard, sticky key shortcuts off",
+        "name": "Keyboard settings for games",
         "category": "Performance",
-        "description": "A held key repeats with the shortest delay and at the highest speed. The shortcuts for Sticky Keys (pressing Shift five times), Filter Keys and Toggle Keys are turned off; the features can still be turned on in Settings."
+        "description": "A held key repeats with the shortest delay and at the highest speed. The shortcuts for Sticky Keys (pressing Shift five times), Filter Keys and Toggle Keys do not work; the features can still be turned on in Settings."
       },
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Control Panel\\Keyboard", "name": "KeyboardDelay", "kind": "SZ", "value": "0" },
@@ -1475,15 +1503,16 @@
     },
     {
       "id": "perf.fileext",
-      "name": "Dosya uzantılarını gizleme",
+      "name": "Dosya uzantılarını göster",
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
-      "description": "Windows .exe, .txt ve .jpg gibi bilinen uzantıları dosya adlarında göstermez. Kapatınca uzantılar görünür; resim ya da belge gibi görünen zararlı bir .exe daha kolay fark edilir. Sonradan Dosya Gezgini'nden ya da CarlUI Tools'tan değiştirilebilir.",
+      "adds": true,
+      "description": "Dosya adlarında .exe, .txt ve .jpg gibi uzantılar görünür; resim ya da belge gibi görünen zararlı bir .exe daha kolay fark edilir. Windows bunları kendiliğinden göstermez. Sonradan Dosya Gezgini'nden ya da CarlUI Tools'tan değiştirilebilir.",
       "en": {
-        "name": "Hiding of file extensions",
+        "name": "Show file extensions",
         "category": "Performance",
-        "description": "Windows leaves known extensions such as .exe, .txt and .jpg out of file names. Turn this off to show them; a harmful .exe that looks like a picture or document is then easier to notice. It can be changed later in File Explorer or CarlUI Tools."
+        "description": "File names show extensions such as .exe, .txt and .jpg, so a harmful .exe that looks like a picture or document is easier to notice. Windows does not show them by default. It can be changed later in File Explorer or CarlUI Tools."
       },
       "actions": [
         { "type": "reg_set", "hive": "NTUSER", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "HideFileExt", "kind": "DWORD", "value": 0 }
@@ -1496,6 +1525,7 @@
       "category": "Performans",
       "risk": "safe",
       "defaultSelected": false,
+      "adds": true,
       "description": "Görev çubuğunda arama simge olarak durur; Cortana, Görev Görünümü, Copilot, Şimdi Toplantı Yap ve haberler gizlenir. Dosya Gezgini Bu Bilgisayar'la açılır, son açılan dosya ve programların izlenmesi kapanır. Hepsi Ayarlar'dan değiştirilebilir; haberler politikayla kapalıdır.",
       "en": {
         "name": "Plain taskbar and File Explorer",
@@ -1523,29 +1553,26 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "Windows Update'in kendi kendine geri açılmasını önler: güncelleme adresi boş bir adrese çevrilir, Update sayfası kilitlenir, teslim iyileştirme servisi ile Store'un ve Edge'in kendi kendine güncellenmesi kapatılır, sürücüler internetten aranmaz. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Windows Update'i geri açarken kilidi de kaldırır.",
+      "adds": true,
+      "description": "Windows Update'in kendi kendine geri açılmasını önler: güncelleme adresi boş bir adrese çevrilir, Update sayfası kilitlenir, Store'un ve Edge'in kendi kendine güncellenmesi kapatılır, sürücüler internetten aranmaz. Store'dan uygulama kurulabilir. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Windows Update'i geri açarken kilidi de kaldırır.",
       "breaksIfRemoved": [
         "güncelleme denetleme ve .NET 3.5 gibi bileşenleri internetten kurma",
-        "Store'dan uygulama kurma",
         "yeni takılan donanımın sürücüsünün kendiliğinden bulunması"
       ],
       "en": {
         "name": "Windows Update lock",
         "category": "System programs",
-        "description": "Keeps Windows Update from turning itself back on: the update address points to nowhere, the Update page is locked, the delivery optimization service and automatic updates of the Store and Edge are turned off, and drivers are not looked up online. The \"Turn on Update and Defender\" file on the desktop removes the lock when it turns Windows Update back on.",
+        "description": "Keeps Windows Update from turning itself back on: the update address points to nowhere, the Update page is locked, automatic updates of the Store and Edge are turned off, and drivers are not looked up online. Apps can still be installed from the Store. The \"Turn on Update and Defender\" file on the desktop removes the lock when it turns Windows Update back on.",
         "breaksIfRemoved": [
           "checking for updates and installing components such as .NET 3.5 from the internet",
-          "installing apps from the Store",
           "finding drivers for newly connected hardware automatically"
         ]
       },
       "actions": [
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "DisableWindowsUpdateAccess", "kind": "DWORD", "value": 1 },
-        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "DoNotConnectToWindowsUpdateInternetLocations", "kind": "DWORD", "value": 1 },
+        { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "SetDisableUXWUAccess", "kind": "DWORD", "value": 1 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUServer", "kind": "SZ", "value": "http://127.0.0.1" },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "WUStatusServer", "kind": "SZ", "value": "http://127.0.0.1" },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "UseWUServer", "kind": "DWORD", "value": 1 },
-        { "type": "service_set", "service": "DoSvc", "start": 4 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DODownloadMode", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Policies\\Microsoft\\Windows\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWORD", "value": 0 },
         { "type": "reg_set", "hive": "SOFTWARE", "key": "Microsoft\\Windows\\CurrentVersion\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWORD", "value": 0 },
@@ -1566,6 +1593,7 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
+      "adds": true,
       "description": "Telemetri, tanılama, Windows Update'i başlatan, Edge'i güncelleyen servisler ile harita, faks, NFC, aile denetimi, Insider ve Xbox servislerinin kaydı tamamen silinir. Geri getirilemez: masaüstündeki \"Update ve Defender'ı aç\" dosyası silinen servisleri açamaz, bu yüzden Ayarlar'daki Windows Update sayfası bir daha güncelleme aramaz.",
       "breaksIfRemoved": [
         "Ayarlar'dan Windows güncellemesi (kalıcı olarak)",
@@ -1611,14 +1639,14 @@
       "category": "Sistem programları",
       "risk": "high",
       "defaultSelected": false,
-      "description": "İndirilen programları çalıştırmadan önce Microsoft'a soran uyarı kapatılır. Masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
+      "description": "İndirilen programları çalıştırmadan önce Microsoft'a soran uyarı. Kapatırsanız masaüstündeki \"Update ve Defender'ı aç\" dosyası Defender ile birlikte geri açar.",
       "breaksIfRemoved": [
         "bilinmeyen ya da zararlı programlar için uyarı"
       ],
       "en": {
         "name": "SmartScreen",
         "category": "System programs",
-        "description": "The warning that asks Microsoft about downloaded programs before they run is turned off. The \"Turn on Update and Defender\" file on the desktop turns it back on together with Defender.",
+        "description": "The warning that asks Microsoft about downloaded programs before they run. If you turn it off, the \"Turn on Update and Defender\" file on the desktop turns it back on together with Defender.",
         "breaksIfRemoved": [
           "warnings about unknown or malicious programs"
         ]
@@ -1634,6 +1662,7 @@
       "category": "Gizlilik",
       "risk": "low",
       "defaultSelected": false,
+      "adds": true,
       "description": "Cortana ve buluttan arama, Copilot, çevrimiçi konuşma tanıma, el yazısı verisi gönderme, Windows deneyleri, geri bildirim bildirimleri, kilit ekranındaki Windows öne çıkanları ve uzaktan uygulama yükleme kapatılır. Telemetri ayarları Ayarlar'dan değiştirilemez.",
       "breaksIfRemoved": [
         "Cortana, Copilot ve sesle yazma",
@@ -1699,7 +1728,7 @@
       "category": "Gizlilik",
       "risk": "medium",
       "defaultSelected": false,
-      "description": "Konum servisi ve çevrimdışı haritaların güncellenmesi kapatılır, uygulamalar konumu göremez.",
+      "description": "Konum servisi ve çevrimdışı haritaların güncellenmesi. Kapatınca uygulamalar konumu göremez.",
       "breaksIfRemoved": [
         "haritalar ve hava durumu gibi konum kullanan uygulamalar",
         "saat diliminin kendiliğinden ayarlanması ve Cihazımı Bul"
@@ -1707,7 +1736,7 @@
       "en": {
         "name": "Location",
         "category": "Privacy",
-        "description": "The location service and offline map updates are turned off, and apps cannot see the location.",
+        "description": "The location service and offline map updates. When this is off, apps cannot see the location.",
         "breaksIfRemoved": [
           "apps that use the location, such as maps and weather",
           "setting the time zone automatically, and Find My Device"
@@ -1801,18 +1830,22 @@
         "tel.feedback",
         "tel.advertising",
         "tel.activityfeed",
+        "tel.recall",
         "tel.tailored",
         "tel.contentdelivery",
         "tel.cloudcontent",
         "tel.websearch",
         "tel.suggestions",
         "tel.input",
+        "tel.extra",
         "perf.gaming",
+        "perf.gpuscheduling",
         "perf.scheduler",
         "perf.gamemode",
         "perf.hibernate",
         "perf.vbs",
         "perf.background",
+        "perf.memory",
         "perf.searchindex",
         "perf.services",
         "perf.xboxservices",

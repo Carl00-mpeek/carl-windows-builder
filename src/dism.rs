@@ -151,7 +151,7 @@ fn json_array<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<Vec<T>> {
 pub fn get_editions(wim: &Path) -> Result<Vec<ImageEntry>> {
     let script = format!(
         "$p='{}'; @(Get-WindowsImage -ImagePath $p | ForEach-Object {{ $d = Get-WindowsImage -ImagePath $p -Index $_.ImageIndex -ErrorAction SilentlyContinue; $one = $all = $null; if ($d.Languages) {{ $one = [string]$d.Languages[[int]$d.DefaultLanguageIndex]; $all = $d.Languages -join ',' }}; [pscustomobject]@{{ ImageIndex=$_.ImageIndex; ImageName=$_.ImageName; ImageDescription=$_.ImageDescription; Language=$one; Languages=$all }} }}) | ConvertTo-Json -Depth 3 -Compress",
-        wim.display()
+        util::ps_escape(wim)
     );
     json_array(&util::powershell(&script)?)
 }
@@ -160,7 +160,7 @@ pub fn get_editions(wim: &Path) -> Result<Vec<ImageEntry>> {
 pub fn get_image_detail(wim: &Path, index: u32) -> Result<ImageDetail> {
     let script = format!(
         "Get-WindowsImage -ImagePath '{}' -Index {} | Select-Object ImageName,Version,Build,SpBuild,EditionId,InstallationType,ProductName,Architecture | ConvertTo-Json -Depth 3 -Compress",
-        wim.display(),
+        util::ps_escape(wim),
         index
     );
     let raw = util::powershell(&script)?;
@@ -174,7 +174,7 @@ pub fn get_image_detail(wim: &Path, index: u32) -> Result<ImageDetail> {
 pub fn get_provisioned_appx(mnt: &Path) -> Result<Vec<AppxEntry>> {
     let script = format!(
         "@(Get-AppxProvisionedPackage -Path '{}' | Select-Object DisplayName,PackageName,Version,Architecture) | ConvertTo-Json -Depth 3 -Compress",
-        mnt.display()
+        util::ps_escape(mnt)
     );
     json_array(&util::powershell(&script)?)
 }
@@ -183,7 +183,7 @@ pub fn get_provisioned_appx(mnt: &Path) -> Result<Vec<AppxEntry>> {
 pub fn installed_capabilities(mnt: &Path) -> Result<Vec<String>> {
     let script = format!(
         "@(Get-WindowsCapability -Path '{}' -LimitAccess | Where-Object {{ [string]$_.State -in 'Installed','InstallPending' }} | ForEach-Object {{ $_.Name }}) | ConvertTo-Json -Compress",
-        mnt.display()
+        util::ps_escape(mnt)
     );
     json_array(&util::powershell(&script)?)
 }
@@ -192,7 +192,7 @@ pub fn installed_capabilities(mnt: &Path) -> Result<Vec<String>> {
 pub fn present_features(mnt: &Path) -> Result<Vec<String>> {
     let script = format!(
         "@(Get-WindowsOptionalFeature -Path '{}' | Where-Object {{ [string]$_.State -ne 'DisabledWithPayloadRemoved' }} | ForEach-Object {{ $_.FeatureName }}) | ConvertTo-Json -Compress",
-        mnt.display()
+        util::ps_escape(mnt)
     );
     json_array(&util::powershell(&script)?)
 }

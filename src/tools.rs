@@ -307,9 +307,11 @@ impl Registry {
     }
 
     /// Ilk deger belirler; Windows'un bilmedigimiz bir degeri varsayilan sayilir.
+    /// Acikken hic bulunmayan bir deger (ilke gibi) varsa tek basina kapatmaya yeter.
     fn is_on(&self, s: &Setting) -> bool {
         let v = &s.values[0];
-        if self.matches(v, v.off) {
+        let blocked = |v: &Value| matches!(v.on, Data::Absent) && self.matches(v, v.off);
+        if self.matches(v, v.off) || s.values.iter().any(blocked) {
             return false;
         }
         self.matches(v, v.on) || s.default.unwrap_or(false)
@@ -425,6 +427,14 @@ const SETTINGS: &[Setting] = &[
                 key: r"System\GameConfigStore",
                 name: "GameDVR_Enabled",
                 on: Data::Number(1),
+                off: Data::Number(0),
+            },
+            // cwb'nin katalogdaki ayari bu ilkeyi yazar.
+            Value {
+                root: Root::Machine,
+                key: r"SOFTWARE\Policies\Microsoft\Windows\GameDVR",
+                name: "AllowGameDVR",
+                on: Data::Absent,
                 off: Data::Number(0),
             },
         ],
@@ -559,8 +569,8 @@ const SETTINGS: &[Setting] = &[
         id: "fast-startup",
         name: ("Hızlı başlatma", "Fast startup"),
         info: (
-            "Bilgisayar kapanırken Windows'un bir kısmı diske kaydedilir ve açılış hızlanır. Kapatınca her açılış temiz olur ama daha uzun sürer.",
-            "Part of Windows is saved to disk at shutdown, so the PC starts faster. When it is off, every start is clean but takes longer.",
+            "Bilgisayar kapanırken Windows'un bir kısmı diske kaydedilir ve açılış hızlanır. Kapatınca her açılış temiz olur ama daha uzun sürer. Hazırda bekletme kapalıysa etkisi olmaz.",
+            "Part of Windows is saved to disk at shutdown, so the PC starts faster. When it is off, every start is clean but takes longer. It has no effect while hibernation is off.",
         ),
         default: Some(true),
         game: None,
@@ -657,11 +667,11 @@ const SETTINGS: &[Setting] = &[
     Setting {
         id: "svchost-group",
         name: (
-            "Hizmetleri grupla (daha az bellek)",
+            "Servisleri grupla (daha az bellek)",
             "Group services (less memory)",
         ),
         info: (
-            "Windows hizmetleri ayrı ayrı yerine birkaç ortak süreçte çalışır; boştaki bellek kullanımı azalır. Bir hizmet çökerse aynı süreçteki diğerleri de durur.",
+            "Windows servisleri ayrı ayrı yerine birkaç ortak süreçte çalışır; boştaki bellek kullanımı azalır. Bir servis çökerse aynı süreçteki diğerleri de durur.",
             "Windows services run together in a few shared processes instead of one each, so idle memory use goes down. If one service crashes, the others in its process stop too.",
         ),
         default: Some(false),
@@ -1043,7 +1053,7 @@ impl Progress {
                         "The app is open. Close it and try again.",
                     ),
                     "0x80070422" => t(
-                        "Gereken bir Windows hizmeti kapalı. Bilgisayarı yeniden başlatıp tekrar deneyin. Yine olmazsa Windows Update'i açın.",
+                        "Gereken bir Windows servisi kapalı. Bilgisayarı yeniden başlatıp tekrar deneyin. Yine olmazsa Windows Update'i açın.",
                         "A Windows service it needs is turned off. Restart the PC and try again. If that does not help, turn on Windows Update.",
                     ),
                     _ => message,

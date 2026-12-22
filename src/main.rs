@@ -736,10 +736,6 @@ fn build_inner(
         // Applier (ve &mut hives borrow'u) burada biter.
         drop(applier);
 
-        if !dry_run && extras::delivery_later(cfg, tel_ids) && hives.service_exists("DoSvc") {
-            hives.set_service_start("DoSvc", 2)?;
-        }
-
         // --- CarlUI stage (mount hala acikken) ---
         if cfg.wants_carlui() {
             util::step(t(

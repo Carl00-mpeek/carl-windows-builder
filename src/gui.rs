@@ -1275,11 +1275,11 @@ impl App {
             t("Hazır seçenekler", "Presets"),
             t(
                 "Recommend: listedeki bütün uygulamalar kaldırılır, Windows Update ve telemetrinin tamamı kapatılır, Defender açık kalır.
-Performance: listedeki uygulamalar kaldırılır; WordPad, Paint, Windows Media Player ve PowerShell ISE kalır. Windows Update, Defender, Güvenlik Merkezi, OneDrive ve telemetri kapatılır; Update'i başlatan servislerle görevler, OneDrive'ın kurulum dosyası ve telemetri programları silinir. Ayrıca Windows Update kilitlenir; SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler kapatılır, gereksiz servisler geri alınamayacak şekilde silinir, oyun ve klavye ayarları uygulanır. CarlUI - Performance güç planı, ISLC, açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücülerin kurulumu eklenir.
+Performance: listedeki uygulamalar kaldırılır; WordPad, Paint, Windows Media Player ve PowerShell ISE kalır. Windows Update, Defender, Güvenlik Merkezi, OneDrive ve telemetri kapatılır; Update'i başlatan servislerle görevler, OneDrive'ın kurulum dosyası ve telemetri programları silinir. Ayrıca Windows Update kilitlenir; SmartScreen, bellek bütünlüğü, hazırda bekletme, arama dizini, konum, Xbox ve az kullanılan servisler kapatılır, gereksiz servisler geri alınamayacak şekilde silinir, kalan servisler daha az bellek için gruplanır, GPU zamanlaması açılır, oyun ve klavye ayarları uygulanır. CarlUI - Performance güç planı, ISLC, açılış temizliği, PowerShell 7, Visual C++ ve DirectX, eksik sürücülerin kurulumu eklenir.
 İkisinde de Edge ve Microsoft Store kaldırılır ve CarlUI'nin son sürümü kurulur. Klasik Not Defteri ve Windows Fotoğraf Görüntüleyicisi kalır; resim, video, PDF ve Office dosyaları CarlUI uygulamalarıyla açılır. Yeni Windows'un masaüstüne CarlUI Tools, tarayıcı indirme dosyası ve Update ile Defender'ı geri açma dosyası konur.
 Seçtikten sonra her şeyi bu sayfadan ve Sistem, Kurulum sayfalarından değiştirebilirsiniz.",
                 "Recommend: all apps in the list are removed, Windows Update and all telemetry are turned off, Defender stays on.
-Performance: the apps in the list are removed; WordPad, Paint, Windows Media Player and PowerShell ISE stay. Windows Update, Defender, Security Center, OneDrive and telemetry are turned off; the services and tasks that start updates, the OneDrive setup file and the telemetry programs are deleted. Windows Update is also locked; SmartScreen, memory integrity, hibernation, the search index, location, Xbox and rarely used services are turned off, unneeded services are deleted for good, and game and keyboard settings are applied. The CarlUI - Performance power plan, ISLC, startup cleanup, PowerShell 7, Visual C++ and DirectX, and installation of missing drivers are added.
+Performance: the apps in the list are removed; WordPad, Paint, Windows Media Player and PowerShell ISE stay. Windows Update, Defender, Security Center, OneDrive and telemetry are turned off; the services and tasks that start updates, the OneDrive setup file and the telemetry programs are deleted. Windows Update is also locked; SmartScreen, memory integrity, hibernation, the search index, location, Xbox and rarely used services are turned off, unneeded services are deleted for good, the remaining ones are grouped to use less memory, GPU scheduling is turned on, and game and keyboard settings are applied. The CarlUI - Performance power plan, ISLC, startup cleanup, PowerShell 7, Visual C++ and DirectX, and installation of missing drivers are added.
 Both remove Edge and the Microsoft Store and install the latest CarlUI. The classic Notepad and Windows Photo Viewer stay; images, videos, PDF and Office files open in the CarlUI apps. The desktop of the new Windows gets CarlUI Tools, a file for downloading a browser and one for turning Update and Defender back on.
 After choosing one, you can change anything on this page and on the System and Setup pages.",
             ),
@@ -1408,8 +1408,8 @@ After choosing one, you can change anything on this page and on the System and S
         look::title(
             ui,
             t("Sistem ve gizlilik", "System and privacy"),
-            t("Açık olanlar Windows'ta olduğu gibi kalır. Kapat çalışmasını durdurur, \
-             Kaldır dosyalarını veya servisini de siler.", "Items that are on stay as they are in Windows. Off stops them from running, Remove also deletes their files or service."),
+            t("Bir Windows özelliğini kapatırsanız çalışmaz, Kaldır dosyalarını veya servisini de siler. \
+             \"Açınca uygulanır\" yazanlar cwb'nin ek ayarlarıdır: kapalıyken Windows değişmez.", "A Windows feature you turn off stops running, Remove also deletes its files or service. Items marked \"Applied when on\" are extra settings from cwb: while they are off, Windows stays as it is."),
         );
         // "Tüm gizlilik" Update, Defender ve OneDrive'a dokunmaz.
         let private = self
@@ -1426,7 +1426,7 @@ After choosing one, you can change anything on this page and on the System and S
         ];
         let names = [
             t("Önerilen", "Recommended"),
-            t("Hepsi açık", "All on"),
+            t("Windows'taki gibi", "As in Windows"),
             t("Tüm gizlilik", "Full privacy"),
         ];
         let now = sets
@@ -1443,7 +1443,7 @@ After choosing one, you can change anything on this page and on the System and S
             &self.privacy,
             os,
             &self.form.privacy,
-            t("kapatılacak", "to be turned off"),
+            t("değişecek", "to change"),
         );
         blocked_notice(ui, &self.privacy);
         let f = &mut self.form;
@@ -1763,7 +1763,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
             };
             look::stat(
                 &mut c[2],
-                t("Kapatılacak sistem ayarı", "System items to turn off"),
+                t("Değişecek sistem ayarı", "System settings to change"),
                 &system,
             );
         });
@@ -1899,6 +1899,7 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 );
             }
         }
+        let adds = |id: &str| self.privacy.find(id).is_some_and(|i| i.adds);
         let desktop = extras::shortcuts(&cfg, &cfg.remove_apps, &cfg.telemetry)
             .iter()
             .map(|s| s.file_name())
@@ -1911,8 +1912,12 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
             (
                 t("Kapatılacaklar", "To be turned off"),
                 names(&self.privacy, &|id| {
-                    f.privacy.contains(id) && !f.purge.contains(id)
+                    f.privacy.contains(id) && !f.purge.contains(id) && !adds(id)
                 }),
+            ),
+            (
+                t("Uygulanacak ek ayarlar", "Extra settings to apply"),
+                names(&self.privacy, &|id| f.privacy.contains(id) && adds(id)),
             ),
             (
                 t("Tamamen silinecekler", "To be removed completely"),
@@ -2318,10 +2323,12 @@ If you see stutter or games load slowly, lower the free memory limit in the ISLC
                 if build && item.risk == Risk::High && self.form.privacy.contains(&item.id) {
                     let how = if self.form.purge.contains(&item.id) {
                         t("kaldırılacak", "will be removed")
+                    } else if item.adds {
+                        t("uygulanacak", "will be applied")
                     } else {
                         t("kapatılacak", "will be turned off")
                     };
-                    ui.colored_label(look::ORANGE, format!("{} {how}.", item.name));
+                    ui.colored_label(look::ORANGE, format!("{}: {how}.", item.name));
                 }
             }
             look::dim(
@@ -2896,7 +2903,8 @@ fn blocked_notice(ui: &mut egui::Ui, cat: &Catalog) {
     look::notice(ui, icon::WARNING, look::ORANGE, &text, |_| {});
 }
 
-/// Katalog ogelerini kategoriye gore listeler. `off`: kapatilan/kaldirilan ogeler.
+/// Katalog ogelerini kategoriye gore listeler. `off`: secilenler, yani kapatilan ya da
+/// kaldirilan ogeler ve uygulanacak ek ayarlar (`Item::adds`).
 /// `purge` verilirse kaldirilabilen ogeler Açık/Kapat/Kaldır secicisiyle cizilir.
 fn item_list(
     ui: &mut egui::Ui,
@@ -2950,10 +2958,10 @@ fn item_list(
         }
         let tiles: Vec<_> = switches
             .iter()
-            .map(|i| item_tile(i, !off.contains(&i.id)))
+            .map(|i| item_tile(i, switch_on(i, off)))
             .collect();
         if let Some(i) = look::tiles(ui, &tiles) {
-            set_member(off, &switches[i].id, tiles[i].on);
+            flip(switches[i], off);
         }
     }
     if empty {
@@ -2963,6 +2971,17 @@ fn item_list(
             t("Aramaya uyan öğe yok.", "Nothing matches your search."),
         );
     }
+}
+
+/// Ozellik secilince kapanir, ek ayar secilince acilir.
+fn switch_on(item: &Item, picked: &BTreeSet<String>) -> bool {
+    picked.contains(&item.id) == item.adds
+}
+
+/// Anahtara tiklaninca secimi cevirir.
+fn flip(item: &Item, picked: &mut BTreeSet<String>) {
+    let member = !picked.contains(&item.id);
+    set_member(picked, &item.id, member);
 }
 
 fn set_member(set: &mut BTreeSet<String>, id: &str, member: bool) {
@@ -2977,12 +2996,22 @@ fn item_tile(item: &Item, on: bool) -> look::Tile {
     let mut info = item.description.clone();
     if !item.breaks_if_removed.is_empty() {
         let lost = item.breaks_if_removed.join(", ");
-        info = tr!(
-            "{info}\n\nArtık çalışmaz: {lost}.",
-            "{info}\n\nStops working: {lost}."
-        );
+        info = if item.adds {
+            tr!(
+                "{info}\n\nAçarsanız artık çalışmaz: {lost}.",
+                "{info}\n\nStops working if you turn it on: {lost}."
+            )
+        } else {
+            tr!(
+                "{info}\n\nKapatırsanız artık çalışmaz: {lost}.",
+                "{info}\n\nStops working if you turn it off: {lost}."
+            )
+        };
     }
     let mut tags = Vec::new();
+    if item.adds {
+        tags.push(t("Açınca uygulanır", "Applied when on").to_string());
+    }
     if !item.applies_to.win10 {
         tags.push(t("Yalnızca Windows 11", "Windows 11 only").to_string());
     }
@@ -3030,6 +3059,23 @@ mod tests {
         assert_eq!(back.edition_index, Some(6));
         assert_eq!(back.user, "carl");
         assert!(back.tools && !back.first_logon().contains(&false));
+    }
+
+    #[test]
+    fn switches_show_what_the_new_windows_will_do() {
+        let cat = Catalog::from_str(catalog::BUILTIN_TELEMETRY).unwrap();
+        let mouse = cat.find("perf.gaming").unwrap();
+        let gpu = cat.find("perf.gpuscheduling").unwrap();
+        let mut picked = BTreeSet::new();
+        // Hicbir sey secilmediyse Windows'taki durum gorunur.
+        assert!(switch_on(mouse, &picked) && !switch_on(gpu, &picked));
+        flip(mouse, &mut picked);
+        flip(gpu, &mut picked);
+        assert!(!switch_on(mouse, &picked) && switch_on(gpu, &picked));
+        assert_eq!(picked.len(), 2);
+        flip(mouse, &mut picked);
+        flip(gpu, &mut picked);
+        assert!(picked.is_empty());
     }
 
     #[test]

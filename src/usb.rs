@@ -240,9 +240,19 @@ pub fn write(disk: u32, size: u64, iso: &Path, opt: &Options) -> Result<()> {
     let letter = prepare(disk, size, opt)?;
     let dst = PathBuf::from(format!("{letter}:\\"));
 
-    util::step(&tr!("Dosyalar kopyalanıyor", "Copying the files"));
+    // Bolunecek install.wim ikinci adimda yazilir; ilk adimin toplami onu icermez.
+    let later = split.then(|| image_size(&wim)).flatten();
+    util::info(&plan_text(need, later));
+    util::step(&if split {
+        tr!(
+            "Adım 1/2: Kurulum dosyaları kopyalanıyor",
+            "Step 1/2: Copying the setup files"
+        )
+    } else {
+        tr!("Dosyalar kopyalanıyor", "Copying the files")
+    });
     let skip = split.then(|| PathBuf::from(r"sources\install.wim"));
-    let total = need - split.then(|| image_size(&wim)).flatten().unwrap_or(0);
+    let total = need - later.unwrap_or(0);
     let mut progress = Progress::new(total);
     let mut copy = Copy {
         dst: dst.clone(),
@@ -285,8 +295,8 @@ pub fn write(disk: u32, size: u64, iso: &Path, opt: &Options) -> Result<()> {
 
     if split {
         util::step(&tr!(
-            "install.wim 4 GB'tan büyük, FAT32 için parçalanıyor (DISM)",
-            "install.wim is larger than 4 GB, splitting it for FAT32 (DISM)"
+            "Adım 2/2: install.wim 4 GB'tan büyük, FAT32 için parçalanıyor (DISM)",
+            "Step 2/2: install.wim is larger than 4 GB, splitting it for FAT32 (DISM)"
         ));
         split_wim(&wim, &dst.join("sources"), image_size(&wim).unwrap_or(0))?;
     }
@@ -307,6 +317,20 @@ pub fn write(disk: u32, size: u64, iso: &Path, opt: &Options) -> Result<()> {
         opt.target()
     ));
     Ok(())
+}
+
+/// Bellege ne kadar yazilacagi. `later`: ikinci adimda yazilan install.wim boyutu.
+fn plan_text(need: u64, later: Option<u64>) -> String {
+    match later {
+        Some(wim) => tr!(
+            "Toplam {}, iki adımda: kurulum dosyaları {}, Windows imajı {}",
+            "{} in total, in two steps: setup files {}, Windows image {}",
+            size_text(need),
+            size_text(need - wim),
+            size_text(wim)
+        ),
+        None => tr!("Toplam {}", "{} in total", size_text(need)),
+    }
 }
 
 /// Is bitince (hata olsa da) ISO'yu ayirir.
@@ -458,8 +482,8 @@ fn split_wim(wim: &Path, dst_sources: &Path, wim_size: u64) -> Result<()> {
         }
         if local {
             util::step(&tr!(
-                "Parçalar belleğe kopyalanıyor",
-                "Copying the parts to the drive"
+                "Adım 2/2: Parçalar belleğe kopyalanıyor",
+                "Step 2/2: Copying the parts to the drive"
             ));
             let total = dir_size(&temp)?;
             let mut copy = Copy {
@@ -731,6 +755,15 @@ mod tests {
         let e = anyhow::Error::from(Side::Source(not_ready())).context("Kopyalanamadı: x");
         assert_eq!(side_of(&e), Some(true));
         assert_eq!(side_of(&anyhow!("başka")), None);
+    }
+
+    #[test]
+    fn plan_shows_the_total_and_both_steps() {
+        let text = plan_text(5_578_141_562, Some(4_849_626_137));
+        for part in ["5.6 GB", "0.7 GB", "4.8 GB"] {
+            assert!(text.contains(part), "{text}");
+        }
+        assert!(plan_text(5_578_141_562, None).contains("5.6 GB"));
     }
 
     #[test]

@@ -314,7 +314,11 @@ impl<'a> Applier<'a> {
                         "An SZ value must be text: {value}"
                     ))
                 })?;
-                self.hives.set_sz(h, key, name, v)?;
+                if matches!(kind, RegKind::ExpandSz) {
+                    self.hives.set_expand_sz(h, key, name, v)?;
+                } else {
+                    self.hives.set_sz(h, key, name, v)?;
+                }
             }
         }
         Ok(d)

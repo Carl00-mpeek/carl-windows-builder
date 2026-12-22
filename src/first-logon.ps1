@@ -1,7 +1,7 @@
 # Runs once, at the first sign-in to the new Windows. Started by autounattend.xml.
 # The ISLC file on the desktop runs it again with -Islc to restore the ISLC settings.
 # Keep this file ASCII: Windows PowerShell reads files without a BOM as ANSI.
-param([switch]$PowerPlan, [switch]$Islc, [switch]$Cleanup, [switch]$PowerShell7, [switch]$Runtimes, [switch]$Drivers, [switch]$DeliveryOff, [switch]$UpdateOff)
+param([switch]$PowerPlan, [switch]$Islc, [switch]$Cleanup, [switch]$PowerShell7, [switch]$Runtimes, [switch]$Drivers, [switch]$UpdateOff)
 
 # CarlUI Tools runs this script without a file; there is no folder for the log then.
 if ($PSScriptRoot) { Start-Transcript -Path (Join-Path $PSScriptRoot 'cwb-first-logon.log') -Force | Out-Null }
@@ -181,15 +181,16 @@ if ($Drivers) {
         -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName 'cwb-refresh' -Action $action -Trigger $trigger -Principal $person -Settings $settings -Force
 
-    $more = if ($DeliveryOff) { ' -DeliveryOff' }
-    Add-StartupTask 'cwb-drivers' "cwb-drivers.ps1`"$more" 7 (New-TimeSpan -Hours 3)
+    Add-StartupTask 'cwb-drivers' 'cwb-drivers.ps1"' 7 (New-TimeSpan -Hours 3)
     Start-ScheduledTask -TaskName 'cwb-drivers'
 }
 
 if ($UpdateOff) {
-    # Windows setup turns this service back on to look for drivers and updates.
-    # It is not stopped here: an installation may still be running. It stays off after that.
-    sc.exe config wuauserv start= disabled
+    # Windows setup turns services back on to look for drivers and updates.
+    # The Store installs apps through wuauserv, so that one stays available on demand.
+    sc.exe config wuauserv start= demand
+    # This one starts the searches for updates. It may have been deleted from the image.
+    if (Get-Service UsoSvc -ErrorAction SilentlyContinue) { sc.exe config UsoSvc start= disabled }
 }
 
 if ($PSScriptRoot) { Stop-Transcript | Out-Null }
